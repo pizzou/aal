@@ -20,7 +20,13 @@ jobs:
           AAL_E2E_EMAIL: ${{ secrets.AAL_E2E_EMAIL }}
           AAL_E2E_PASSWORD: ${{ secrets.AAL_E2E_PASSWORD }}
           AAL_E2E_OTP: ${{ secrets.AAL_E2E_OTP }}
-        run: ./scripts/e2e/production-acceptance.sh
+          ALLOW_STAGING_MUTATIONS: ${{ vars.ALLOW_STAGING_MUTATIONS }}
+        run: |
+          export POD_EVIDENCE_FILE="$(mktemp --suffix=.png)"
+          trap 'rm -f "$POD_EVIDENCE_FILE"' EXIT
+          printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1cAAAAASUVORK5CYII=' |
+            base64 --decode > "$POD_EVIDENCE_FILE"
+          bash scripts/e2e/production-acceptance.sh
 
   load:
     runs-on: ubuntu-latest

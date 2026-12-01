@@ -235,10 +235,10 @@ public class PublicBookingService {
                 nz(supplierCost),                     // 14
                 nz(otherCost),                        // 15
                 nz(clientRevenue),                    // 16
-                BigDecimal.ZERO,                      // 17
-                BigDecimal.ZERO,                      // 18
+                null,                                 // 17
+                null,                                 // 18
                 BigDecimal.ZERO,                      // 19
-                "UNPAID",                             // 20
+                null,                                 // 20
                 null,                                 // 21
                 null,                                 // 22
                 null,                                 // 23

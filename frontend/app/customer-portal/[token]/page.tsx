@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 
-export default function LegacyCustomerPortalRoute({
+export default async function LegacyCustomerPortalRoute({
   params,
 }: {
-  params: { token: string };
+  params: Promise<{ token: string }>;
 }) {
-  redirect(`/track/${encodeURIComponent(params.token)}`);
+  const { token } = await params;
+  redirect(`/track/${encodeURIComponent(token)}`);
 }

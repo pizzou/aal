@@ -46,7 +46,8 @@ test('customer-facing screens accept full tracking links and label tracking numb
   assert.match(tracking, /function normalizeTrackingInput/);
   assert.match(tracking, /function trackingNumberFromToken/);
   assert.match(home, /normalizeTrackingInput\(reference\)/);
-  assert.match(track, /normalizeTrackingInput\(reference\)/);
+  assert.match(track, /const value = reference\.trim\(\)/);
+  assert.match(track, /normalizeTrackingInput\(value\)/);
   assert.match(booking, /trackingNumberFromToken\(result\.trackingToken\)/);
   assert.match(detail, /Customer tracking number \(secure\)/);
 });

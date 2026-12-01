@@ -136,7 +136,7 @@ public class PublicQuoteShareService {
                 "INSERT INTO commercial_quote_shares "
                         + "(id,tenant_id,quote_id,quote_version_id,token_hash,recipient_email,expires_at) "
                         + "VALUES(?,?,?,?,?,?,?)",
-                shareId, tenant, quoteId, versionId, tokenHash, email, expiresAt);
+                shareId, tenant, quoteId, versionId, tokenHash, email, expiresAt.atOffset(ZoneOffset.UTC));
 
         String url = frontendUrl.replaceAll("/$", "") + "/quote/view/" + rawToken;
 
@@ -220,8 +220,14 @@ public class PublicQuoteShareService {
         String newStatus = "ACCEPTED".equals(normalized) ? "WON" : "LOST";
 
         int updated = db.update(
-                "UPDATE commercial_quotes SET status=?,accepted_version_id=CASE WHEN ?='WON' THEN quote_version_id ELSE accepted_version_id END,accepted_at=CASE WHEN ?='WON' THEN now() ELSE accepted_at END WHERE id=? AND tenant_id=?",
-                newStatus, newStatus, newStatus, row.quoteId(), row.tenantId());
+                """
+                UPDATE commercial_quotes
+                   SET status=?,
+                       accepted_version_id=CASE WHEN ?='WON' THEN ? ELSE accepted_version_id END,
+                       accepted_at=CASE WHEN ?='WON' THEN now() ELSE accepted_at END
+                 WHERE id=? AND tenant_id=?
+                """,
+                newStatus, newStatus, row.quoteVersionId(), newStatus, row.quoteId(), row.tenantId());
 
         if (updated != 1) {
             throw new ResponseStatusException(

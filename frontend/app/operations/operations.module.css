@@ -1,0 +1,139 @@
+.header {
+  margin-bottom: 24px;
+}
+
+.queue {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 30px;
+  padding: 20px;
+  color: var(--aal-panel);
+  background: var(--aal-navy-950);
+  border-radius: var(--radius);
+}
+
+.queueIcon,
+.cardIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+.queueIcon {
+  background: var(--aal-navy-700);
+  color: var(--aal-gold);
+}
+
+.queueBody {
+  flex: 1 1 220px;
+}
+
+.queueBody h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.queueStatus {
+  color: #d8e5ff;
+  font-size: 14px;
+}
+
+.metrics,
+.queueActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.metrics strong {
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+
+.queueLink,
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.queueLink {
+  background: var(--aal-panel);
+  color: var(--aal-navy-950);
+  text-decoration: none;
+}
+
+.retry {
+  background: transparent;
+  border: 1px solid currentColor;
+  color: white;
+  cursor: pointer;
+}
+
+.sectionTitle {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 14px;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--aal-line);
+  border-radius: var(--radius);
+  background: var(--aal-panel);
+  color: var(--aal-ink);
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.card:hover {
+  border-color: var(--aal-blue);
+}
+
+.cardIcon {
+  margin-bottom: 5px;
+  color: var(--aal-blue-dark);
+  background: var(--aal-blue-soft);
+}
+
+.cardTitle {
+  font-weight: 700;
+}
+
+.cardDetail {
+  color: var(--aal-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.cardArrow {
+  position: absolute;
+  top: 24px;
+  right: 18px;
+  color: var(--aal-blue-dark);
+}
+
+.card:focus-visible,
+.queueLink:focus-visible,
+.retry:focus-visible {
+  outline: 3px solid var(--aal-blue);
+  outline-offset: 3px;
+}

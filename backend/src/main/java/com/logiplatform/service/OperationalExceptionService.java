@@ -2,6 +2,7 @@ package com.logiplatform.service;
 
 import com.logiplatform.dto.OperationsDtos.ExceptionRequest;
 import com.logiplatform.dto.OperationsDtos.ExceptionResponse;
+import com.logiplatform.dto.OperationsDtos.OpenExceptionSummary;
 import com.logiplatform.dto.OperationsDtos.ResolveExceptionRequest;
 import com.logiplatform.model.OperationalException;
 import com.logiplatform.model.Shipment;
@@ -108,6 +109,12 @@ public class OperationalExceptionService {
             });
         }
         return ExceptionResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public OpenExceptionSummary openSummary() {
+        var counts = repo.countOpenExceptions(requireTenant());
+        return new OpenExceptionSummary(counts.getOpen(), counts.getCritical(), counts.getUnassigned());
     }
 
     @Transactional(readOnly = true)

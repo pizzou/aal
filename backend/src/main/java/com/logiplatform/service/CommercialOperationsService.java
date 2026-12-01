@@ -128,7 +128,7 @@ public class CommercialOperationsService {
                                 normalizeText(r.customerPhone()));
                 quote.applyCommercialTerms(r.currency(), r.incoterm(), r.taxRate(), r.taxAmount(), r.customsCost(),
                                 r.insuranceCost(), r.customerCreditTerms());
-                CommercialQuote saved = quotes.save(quote);
+                CommercialQuote saved = quotes.saveAndFlush(quote);
                 quoteLifecycle.ensureInitialVersion(saved.getId());
                 return QuoteResponse.from(saved);
         }

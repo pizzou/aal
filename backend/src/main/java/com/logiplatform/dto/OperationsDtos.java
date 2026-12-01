@@ -25,6 +25,9 @@ public final class OperationsDtos {
     private OperationsDtos() {
     }
 
+    public record OpenExceptionSummary(long open, long critical, long unassigned) {
+    }
+
     public record StopRequest(
             @NotNull UUID tripId,
             UUID shipmentId,

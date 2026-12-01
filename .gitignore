@@ -89,7 +89,7 @@ Desktop.ini
 *.zip
 *.tar
 *.tar.gz
-release/
+/release/
 releases/
 
 # Local AI/tooling state

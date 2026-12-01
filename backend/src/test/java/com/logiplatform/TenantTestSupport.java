@@ -32,4 +32,15 @@ abstract class TenantTestSupport {
 
         TenantContext.setTenantId(tenantId);
     }
+    protected final String storeScannedPodFixture(UUID shipmentId) {
+        UUID id = UUID.randomUUID();
+        byte[] content = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1cAAAAASUVORK5CYII=");
+        authJdbcTemplate.update("""
+                INSERT INTO pod_evidence_files
+                    (id, tenant_id, shipment_id, filename, mime_type, size_bytes, checksum_sha256, content)
+                VALUES (?, ?, ?, 'delivery.png', 'image/png', ?, encode(sha256(?), 'hex'), ?)
+                """, id, TenantContext.getTenantId(), shipmentId, content.length, content, content);
+        return "/api/operations/pod-evidence/" + id;
+    }
 }

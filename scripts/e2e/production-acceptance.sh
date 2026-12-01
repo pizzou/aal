@@ -88,7 +88,11 @@ tracking_token="$(jq -er '.trackingToken' <<<"$booking_json")"
 jq -e '.status == "BOOKED"' <<<"$booking_json" >/dev/null
 tracking="$(curl --fail-with-body --silent --show-error --max-time 30 \
   "$base/api/public/tracking/$tracking_token")"
-jq -e '.trackingToken' <<<"$tracking" >/dev/null
+booking_code="$(jq -er '.reference' <<<"$booking_json")"
+jq -e --arg reference "$booking_code" '
+  .referenceCode == $reference and .status == "BOOKED" and
+  (.trackingNumber | startswith("AAL-TRK-"))
+' <<<"$tracking" >/dev/null
 
 echo "[4/12] authentication"
 login_payload="$(jq -cn --arg email "$AAL_E2E_EMAIL" --arg password "$AAL_E2E_PASSWORD" \
@@ -129,12 +133,13 @@ jq -e 'length >= 1' <<<"$(json_get "$base/api/users")" >/dev/null
 jq -e 'length >= 1' <<<"$(json_get "$base/api/users/roles")" >/dev/null
 
 echo "[6/12] settings"
-settings_key="e2e.${AAL_E2E_SETTINGS_KEY:-acceptance}"
+settings_key="E2E.${AAL_E2E_SETTINGS_KEY:-acceptance}"
+settings_key="${settings_key^^}"
 setting_payload="$(jq -cn --arg key "$settings_key" '{group:"e2e",key:$key,value:"ok"}')"
 setting_json="$(json_put "$base/api/settings" "$setting_payload")"
-jq -e --arg key "$settings_key" '.settingKey == $key and .settingValue == "ok"' <<<"$setting_json" >/dev/null
+jq -e --arg key "$settings_key" '.key == $key and .value == "ok"' <<<"$setting_json" >/dev/null
 settings_json="$(json_get "$base/api/settings?group=e2e")"
-jq -e --arg key "$settings_key" '[.[] | .settingKey == $key] | any' <<<"$settings_json" >/dev/null
+jq -e --arg key "$settings_key" '[.[] | .key == $key] | any' <<<"$settings_json" >/dev/null
 encoded_key="$(printf '%s' "$settings_key" | jq -sRr @uri)"
 curl --fail-with-body --silent --show-error --max-time 30 \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \

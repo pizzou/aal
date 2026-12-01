@@ -142,7 +142,7 @@ public class PublicQuoteRequestService {
                 request.email() == null ? null : request.email().trim().toLowerCase(Locale.ROOT),
                 request.phone(),
                 notes,
-                expiresAt);
+                expiresAt.atOffset(ZoneOffset.UTC));
 
         List<PublicQuoteOption> options = preview(tenant, request, validUntil);
 
@@ -250,37 +250,31 @@ public class PublicQuoteRequestService {
 
         try {
             for (String mode : modes) {
-                try {
-                    Map<String,Object> quote = rates.advancedPublicQuote(
-                            tenant,
-                            new com.logiplatform.dto.AdvancedLogisticsDtos.RatePreviewRequest(
-                                    mode,
-                                    request.origin(),
-                                    request.destination(),
-                                    laneCode(request.origin(), request.destination()),
-                                    null,
-                                    null,
-                                    effectiveChargeableWeight(request).max(BigDecimal.ONE),
-                                    request.volumeCbm(),
-                                    request.commodity(),
-                                    "USD",
-                                    List.of()));
+                var rate = rates.advancedPublicQuote(
+                        tenant,
+                        new com.logiplatform.dto.AdvancedLogisticsDtos.RatePreviewRequest(
+                                mode,
+                                request.origin(),
+                                request.destination(),
+                                laneCode(request.origin(), request.destination()),
+                                null,
+                                null,
+                                effectiveChargeableWeight(request).max(BigDecimal.ONE),
+                                request.volumeCbm(),
+                                request.commodity(),
+                                "USD",
+                                List.of()));
 
-                    options.add(new PublicQuoteOption(
-                            mode,
-                            label(mode),
-                            decimal(quote.get("baseCharge")),
-                            decimal(quote.get("fuelSurcharge")),
-                            decimal(quote.get("totalCharge")),
-                            String.valueOf(quote.getOrDefault("currency", "USD")),
-                            String.valueOf(quote.getOrDefault("pricingSource", "RULES_BASED")),
-                            !Boolean.TRUE.equals(quote.get("marginWarning")),
-                            validUntil));
-                } catch (ResponseStatusException ex) {
-                    if (ex.getStatusCode() != HttpStatus.NOT_FOUND) throw ex;
-                    // No public rate card configured for this mode.
-                    // The customer can still request a formal quotation.
-                }
+                rate.ifPresent(quote -> options.add(new PublicQuoteOption(
+                        mode,
+                        label(mode),
+                        decimal(quote.get("baseCharge")),
+                        decimal(quote.get("fuelSurcharge")),
+                        decimal(quote.get("totalCharge")),
+                        String.valueOf(quote.getOrDefault("currency", "USD")),
+                        String.valueOf(quote.getOrDefault("pricingSource", "RULES_BASED")),
+                        !Boolean.TRUE.equals(quote.get("marginWarning")),
+                        validUntil)));
             }
         } finally {
             if (previous == null) {
@@ -342,13 +336,6 @@ public class PublicQuoteRequestService {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "This quote request is already being booked. Please retry shortly.");
-        }
-
-        row = find(token);
-        if (row == null || !"BOOKING".equalsIgnoreCase(row.status())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "The quote booking could not be claimed. Please retry.");
         }
 
         String mode = normalizeMode(

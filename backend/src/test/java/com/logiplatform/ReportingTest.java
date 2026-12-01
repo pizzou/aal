@@ -50,6 +50,7 @@ class ReportingTest extends TenantTestSupport {
     @Autowired private DriverService driverService;
     @Autowired private TripService tripService;
     @Autowired private ReportingService reportingService;
+    @Autowired private OperationalExceptionService exceptions;
 
     @AfterEach
     void clearTenant() {
@@ -67,6 +68,28 @@ class ReportingTest extends TenantTestSupport {
     }
 
     @Test
+    void openExceptionSummaryCountsOnlyCurrentTenantsOpenIncidents() {
+        UUID tenant = UUID.randomUUID();
+        setTenant(tenant);
+        exceptions.open(new OperationsDtos.ExceptionRequest(
+                null, null, null, "DELAY", "CRITICAL", null, "Critical delay"));
+        exceptions.open(new OperationsDtos.ExceptionRequest(
+                null, null, null, "DELAY", "HIGH", "Dispatcher", "Assigned delay"));
+        var resolved = exceptions.open(new OperationsDtos.ExceptionRequest(
+                null, null, null, "DELAY", "CRITICAL", null, "Resolved delay"));
+        exceptions.resolve(resolved.id(), new OperationsDtos.ResolveExceptionRequest(
+                "Shipment recovered", "Rebooked the route"));
+
+        setTenant(UUID.randomUUID());
+        assertEquals(new OperationsDtos.OpenExceptionSummary(0, 0, 0), exceptions.openSummary());
+        exceptions.open(new OperationsDtos.ExceptionRequest(
+                null, null, null, "DELAY", "CRITICAL", null, "Other tenant"));
+
+        setTenant(tenant);
+        assertEquals(new OperationsDtos.OpenExceptionSummary(2, 1, 1), exceptions.openSummary());
+    }
+
+    @Test
     void shipmentStatusBreakdownReflectsActualCounts() {
         setTenant(UUID.randomUUID());
         shipmentService.create(new CreateShipmentRequest("R1", "A", "B", "ROAD", null, null));
@@ -76,7 +99,8 @@ class ReportingTest extends TenantTestSupport {
         shipmentService.updateStatus(s2.id(), new UpdateStatusRequest("ARRIVED"));
         shipmentService.updateStatus(s2.id(), new UpdateStatusRequest("OUT_FOR_DELIVERY"));
         proofOfDeliveryService.create(new com.logiplatform.dto.OperationsDtos.PodRequest(
-                s2.id(), null, "Recipient", null, null, null, null, null, null, null, "Report test delivery"));
+                s2.id(), null, "Recipient", null, storeScannedPodFixture(s2.id()), null,
+                null, null, null, null, "Report test delivery"));
 
         var breakdown = reportingService.dashboard().shipmentsByStatus();
         assertTrue(breakdown.stream().anyMatch(s -> s.status().equals("PENDING") && s.count() == 1));

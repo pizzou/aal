@@ -33,9 +33,8 @@ export default function LoginClient() {
   }, [resendIn]);
 
   /**
-   * A repeat OTP is sent only when the user explicitly presses Resend.
-   * The initial code is delivered synchronously by /api/auth/login before
-   * the server returns its signed challenge.
+   * The signed password challenge authorizes the initial OTP request.
+   * Any further delivery requires an explicit Resend.
    * A timeout during resend must not send the user back to the password screen:
    * Brevo may already have accepted the email even if its response was lost.
    */
@@ -90,9 +89,6 @@ export default function LoginClient() {
 
     try {
       if (step === "credentials") {
-        // The backend sends the initial OTP and waits for Brevo acceptance
-        // before returning the challenge. Do not fire a second send request:
-        // doing so would immediately hit the 30-second OTP resend cooldown.
         const r = await authApi.login(email, password);
 
         if (r.otpRequired) {
@@ -103,9 +99,8 @@ export default function LoginClient() {
           }
           setChallenge(r.otpChallengeToken);
           setOtp("");
-          setCodeRequestAccepted(true);
-          setResendIn(RESEND_COOLDOWN_SECONDS);
           setStep("otp");
+          void deliverCode(r.otpChallengeToken);
           return;
         }
 
@@ -324,7 +319,7 @@ export default function LoginClient() {
               {busy
                 ? step === "otp"
                   ? "Verifying…"
-                  : "Authenticating and sending email…"
+                  : "Signing in…"
                 : step === "otp"
                   ? "Verify & Enter"
                   : "Continue"}

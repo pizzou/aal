@@ -2,14 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { ApiError, PublicQuoteView, publicQuoteApi } from "@/lib/api-client";
 import Icon from "@/components/Icon";
 
-export default function PublicQuotePage({
-  params,
-}: {
-  params: { token: string };
-}) {
+export default function PublicQuotePage() {
+  const { token } = useParams<{ token: string }>();
   const [quote, setQuote] = useState<PublicQuoteView | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -17,22 +15,22 @@ export default function PublicQuotePage({
 
   useEffect(() => {
     publicQuoteApi
-      .view(params.token)
+      .view(token)
       .then(setQuote)
       .catch((e: unknown) =>
         setError(
           e instanceof ApiError ? e.message : "Quotation link is unavailable.",
         ),
       );
-  }, [params.token]);
+  }, [token]);
 
   async function respond(action: "ACCEPTED" | "DECLINED") {
     setBusy(true);
     setError("");
     try {
-      const response = await publicQuoteApi.respond(params.token, action);
+      const response = await publicQuoteApi.respond(token, action);
       setMessage(response.message);
-      setQuote(await publicQuoteApi.view(params.token));
+      setQuote(await publicQuoteApi.view(token));
     } catch (e) {
       setError(
         e instanceof ApiError ? e.message : "Unable to record your response.",
@@ -156,7 +154,7 @@ export default function PublicQuotePage({
             {accepted && !booked && (
               <Link
                 className="public-main-button quote-book-button"
-                href={`/book?quote=${encodeURIComponent(params.token)}`}
+                href={`/book?quote=${encodeURIComponent(token)}`}
               >
                 Book this quotation <Icon name="arrow" size={14} />
               </Link>

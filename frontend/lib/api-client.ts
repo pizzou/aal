@@ -2171,6 +2171,10 @@ export const operationsApi = {
     apiFetch<Record<string, unknown>>(
       `/api/operations/shipments/${shipmentId}/pod`,
     ),
+  openExceptionSummary: () =>
+    apiFetch<{ open: number; critical: number; unassigned: number }>(
+      "/api/operations/exceptions/summary",
+    ),
   exceptions: (status?: string) =>
     apiFetch<OperationalException[]>(
       `/api/operations/exceptions${status ? `?status=${encodeURIComponent(status)}` : ""}`,

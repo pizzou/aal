@@ -9,7 +9,7 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 
 test('internal navigation shows seven steps in the requested order', () => {
   const source = read('frontend/components/AppShell.tsx');
-  const labels = ['1. Customer', '2. Quotes', '3. Shipment', '4. Delivery / POD', '5. Invoice', '6. Payment', '7. Report'];
+  const labels = ['Customers', 'Quotations', 'Shipments', 'Delivery & POD', 'Invoices', 'Payments', 'Reports'];
   let previous = -1;
   for (const label of labels) {
     const position = source.indexOf(`label: "${label}"`);

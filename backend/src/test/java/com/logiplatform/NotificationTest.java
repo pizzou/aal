@@ -130,7 +130,7 @@ class NotificationTest extends TenantTestSupport {
         shipmentService.updateStatus(shipmentId, new UpdateStatusRequest("ARRIVED"));
         shipmentService.updateStatus(shipmentId, new UpdateStatusRequest("OUT_FOR_DELIVERY"));
         proofOfDeliveryService.create(new com.logiplatform.dto.OperationsDtos.PodRequest(
-                shipmentId, null, "Recipient", null, null, null,
+                shipmentId, null, "Recipient", null, storeScannedPodFixture(shipmentId), null,
                 null, null, null, null, "Test delivery"));
     }
 

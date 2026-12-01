@@ -229,7 +229,7 @@ public class AuthService {
                                 /*
                                  * Complete the password step before contacting the email provider.
                                  * The browser must receive this short-lived, signed challenge and
-                                 * switch to the OTP screen BEFORE it requests email delivery.
+                                 * use that challenge to request email delivery separately.
                                  * Otherwise a slow Brevo call can outlive the login HTTP timeout:
                                  * the user receives an email but never sees the code-entry form.
                                  * This token grants no authenticated session by itself.
@@ -237,18 +237,6 @@ public class AuthService {
                                 stage = "generate-otp-challenge";
                                 String challenge = jwt.generateLoginOtpChallengeToken(
                                                 u.id(), tenantId, u.tokenVersion());
-
-                                log.info(
-                                                "Authentication requires OTP userId={} email={}; issuing and sending code before responding",
-                                                u.id(), maskEmail(email));
-
-                                // Never tell the browser that verification can continue until
-                                // the transactional email provider has accepted the OTP request.
-                                // This avoids the former two-request race where the login page
-                                // displayed the code-entry form without sending any email.
-                                stage = "send-initial-login-otp";
-                                sendLoginOtp(challenge);
-                                log.info("Initial login OTP accepted by email provider userId={}", u.id());
 
                                 return new AuthResponse(
                                                 null,

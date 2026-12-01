@@ -1,14 +1,18 @@
 package com.logiplatform;
 
+import com.logiplatform.controller.PublicCommercialController.PublicQuoteRequest;
 import com.logiplatform.dto.PublicQuoteDtos.QuoteView;
 import com.logiplatform.model.CommercialQuote;
 import com.logiplatform.repository.CommercialQuoteRepository;
+import com.logiplatform.service.PublicBookingService;
+import com.logiplatform.service.PublicQuoteRequestService;
 import com.logiplatform.service.PublicQuoteShareService;
 import com.logiplatform.tenancy.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -19,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.UUID;
 
@@ -35,6 +40,15 @@ class PublicQuoteShareServiceTest extends TenantTestSupport {
     private PublicQuoteShareService service;
 
     @Autowired
+    private PublicQuoteRequestService quoteRequests;
+
+    @Autowired
+    private PublicBookingService bookings;
+
+    @Value("${app.single-tenant.id}")
+    private UUID publicTenant;
+
+    @Autowired
     @Qualifier("authJdbcTemplate")
     private JdbcTemplate authJdbcTemplate;
 
@@ -44,9 +58,35 @@ class PublicQuoteShareServiceTest extends TenantTestSupport {
     }
 
     @Test
+    void publicQuoteRequestCanBeOpenedAndBookedOnce() {
+        setTenant(publicTenant);
+        var submitted = quoteRequests.create(new PublicQuoteRequest(
+                "Kigali", "Nairobi", "AIR", "General cargo", new BigDecimal("25"),
+                new BigDecimal("0.15"), 2, "AAL test", "Test Customer", "customer@example.com", null, null));
+
+        TenantContext.clear();
+        var viewed = quoteRequests.view(submitted.requestToken());
+        assertEquals(submitted.quoteReference(), viewed.quoteReference());
+        assertEquals("Kigali", viewed.origin());
+        assertEquals(1, authJdbcTemplate.queryForObject("""
+                SELECT count(*) FROM commercial_quote_versions v
+                JOIN commercial_quotes q ON q.id = v.quote_id AND q.tenant_id = v.tenant_id
+                WHERE q.tenant_id = ? AND q.quote_id = ?
+                """, Integer.class, publicTenant, viewed.quoteReference()));
+
+        setTenant(publicTenant);
+        var booked = bookings.bookFromQuoteRequest(submitted.requestToken(), "AIR", "AAL test");
+        assertEquals("BOOKED", booked.status());
+        assertNotNull(booked.trackingToken());
+        var duplicate = assertThrows(ResponseStatusException.class,
+                () -> bookings.bookFromQuoteRequest(submitted.requestToken(), "AIR", "AAL test"));
+        assertEquals(409, duplicate.getStatusCode().value());
+    }
+
+    @Test
     void publicQuoteCanBeViewedWithoutTenantContext() {
         UUID tenantId = UUID.randomUUID();
-        String token = "quote-token-view-001";
+        String token = UUID.randomUUID().toString();
         createQuoteShare(tenantId, token, "Q-1001", "OPEN");
 
         TenantContext.clear();
@@ -73,7 +113,7 @@ class PublicQuoteShareServiceTest extends TenantTestSupport {
     @Test
     void duplicateResponseIsIdempotentForTheSameShare() {
         UUID tenantId = UUID.randomUUID();
-        String token = "quote-token-idempotent-001";
+        String token = UUID.randomUUID().toString();
         createQuoteShare(tenantId, token, "Q-1003", "OPEN");
 
         TenantContext.clear();
@@ -89,7 +129,7 @@ class PublicQuoteShareServiceTest extends TenantTestSupport {
     @Test
     void publicAcceptanceUpdatesOnlyTheSharedQuote() {
         UUID tenantId = UUID.randomUUID();
-        String token = "quote-token-accept-001";
+        String token = UUID.randomUUID().toString();
         createQuoteShare(tenantId, token, "Q-1002", "OPEN");
 
         TenantContext.clear();
@@ -103,6 +143,12 @@ class PublicQuoteShareServiceTest extends TenantTestSupport {
                 "Q-1002",
                 tenantId);
         assertEquals("WON", status);
+        assertTrue(Boolean.TRUE.equals(authJdbcTemplate.queryForObject("""
+                SELECT q.accepted_version_id = s.quote_version_id
+                  FROM commercial_quotes q
+                  JOIN commercial_quote_shares s ON s.quote_id = q.id AND s.tenant_id = q.tenant_id
+                 WHERE q.tenant_id = ? AND q.quote_id = ?
+                """, Boolean.class, tenantId, "Q-1002")));
     }
 
     private void createQuoteShare(
@@ -145,7 +191,7 @@ class PublicQuoteShareServiceTest extends TenantTestSupport {
                 "INSERT INTO commercial_quote_shares "
                         + "(id,tenant_id,quote_id,quote_version_id,token_hash,recipient_email,expires_at) "
                         + "VALUES(?,?,?,?,?,?,?)",
-                UUID.randomUUID(), tenantId, saved.getId(), versionId, tokenHash, "customer@example.com", Instant.now().plusSeconds(3600));
+                UUID.randomUUID(), tenantId, saved.getId(), versionId, tokenHash, "customer@example.com", Instant.now().plusSeconds(3600).atOffset(ZoneOffset.UTC));
     }
 
     private static String sha256(String raw) {

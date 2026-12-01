@@ -54,6 +54,7 @@ test.describe("AAL authenticated smoke", () => {
     for (const route of [
       "/aal-control-tower",
       "/shipments",
+      "/operations",
       "/mobile-ops",
       "/documents",
       "/customers",

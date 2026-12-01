@@ -162,11 +162,14 @@ public class RateEngineService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> advancedPublicQuote(UUID tenantId, RatePreviewRequest request) {
+    public Optional<Map<String, Object>> advancedPublicQuote(UUID tenantId, RatePreviewRequest request) {
         UUID previous = TenantContext.isSet() ? TenantContext.getTenantId() : null;
         TenantContext.setTenantId(tenantId);
         try {
-            return calculate(tenantId, request);
+            return Optional.of(calculate(tenantId, request));
+        } catch (ResponseStatusException ex) {
+            if (ex.getStatusCode() != HttpStatus.NOT_FOUND) throw ex;
+            return Optional.empty();
         } finally {
             if (previous == null) TenantContext.clear();
             else TenantContext.setTenantId(previous);

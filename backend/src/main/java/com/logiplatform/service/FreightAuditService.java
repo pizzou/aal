@@ -21,7 +21,7 @@ public class FreightAuditService {
     public Map<String,Object> audit(UUID shipmentId) {
         UUID tenant = TenantContext.getTenantId();
         Map<String,Object> shipment = one("""
-                SELECT id, COALESCE(amount_billed_to_client,client_revenue,0) AS revenue,
+                SELECT id, COALESCE(amount_billed_to_client,0) AS revenue,
                        COALESCE(supplier_cost,0) AS supplier_cost,
                        COALESCE(other_cost,0)+COALESCE(other_expenses,0) AS operational_cost
                   FROM shipments WHERE id=? AND tenant_id=?
@@ -31,7 +31,7 @@ public class FreightAuditService {
                 SELECT id,invoice_amount,amount_paid,currency
                   FROM commercial_invoices
                  WHERE tenant_id=? AND shipment_id=?
-                 ORDER BY issue_date DESC,created_at DESC LIMIT 1
+                 ORDER BY issue_date DESC,id DESC LIMIT 1
                 """, tenant, shipmentId);
 
         BigDecimal expectedRevenue = dec(shipment.get("revenue"));

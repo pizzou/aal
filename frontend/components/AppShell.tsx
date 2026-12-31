@@ -189,7 +189,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { logout, isLoading, accessToken, role, displayName } = useAuth();
   const [open, setOpen] = useState(false);
-  const [showTools, setShowTools] = useState(false);
+  const [toolsOverride, setToolsOverride] = useState<boolean | null>(null);
+  useEffect(() => setToolsOverride(null), [path]);
   const [query, setQuery] = useState("");
   const [shipments, setShipments] = useState<Shipment[]>([]);
 
@@ -280,6 +281,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const selectedTool = toolsNav.some(
     (item) => path === item.href || path.startsWith(`${item.href}/`),
   );
+  const showTools = toolsOverride ?? selectedTool;
   let last = "";
 
   return (
@@ -349,21 +351,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 className="nav-link nav-button"
-                aria-expanded={showTools || selectedTool}
-                onClick={() => setShowTools((current) => !current)}
+                aria-expanded={showTools}
+                onClick={() => setToolsOverride(!showTools)}
               >
                 <span className="nav-icon">
                   <Icon name="grid" size={17} />
                 </span>
                 <span className="nav-link-copy">
                   <strong>
-                    {showTools || selectedTool
+                    {showTools
                       ? "Hide advanced tools"
                       : "More tools & setup"}
                   </strong>
                 </span>
               </button>
-              {(showTools || selectedTool) &&
+              {(showTools) &&
                 toolsNav.map((item) => (
                   <Link
                     key={item.href}

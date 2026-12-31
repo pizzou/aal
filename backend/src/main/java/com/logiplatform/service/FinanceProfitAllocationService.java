@@ -25,7 +25,9 @@ import java.util.*;
 public class FinanceProfitAllocationService {
     private static final BigDecimal HUNDRED = new BigDecimal("100.0000");
     private static final BigDecimal TOLERANCE = new BigDecimal("0.0001");
-    private static final String BASIS = "Shipment profit basis: billed revenue minus supplier cost (falling back to supplier payments only when no supplier cost is recorded), other cost, and other expenses. Supplier payments are cash-flow data, not a substitute for a known cost basis. This is a financial allocation instruction, not a cash-transfer confirmation.";
+    // Persisted in finance_profit_allocation_runs.profit_basis (varchar(240)).
+    private static final String BASIS = "Billed revenue less supplier cost (supplier payments only if cost is absent), "
+            + "other cost and other expenses. Distribution instructions only. No bank transfer.";
 
     private final JdbcTemplate db;
     private final ShipmentRepository shipments;

@@ -272,7 +272,7 @@ function requestTimeoutFor(path: string): number {
 function shouldRetryRequest(method: string, path: string): boolean {
   // Expensive/idempotent reads get at most one retry, and only for gateway
   // failures. Timeouts are surfaced promptly instead of multiplying the wait.
-  if (path === "/api/auth/session") return false;
+  if (path === "/api/auth/session" || path.split("?")[0] === "/api/production/readiness") return false;
   return method === "GET" || method === "HEAD";
 }
 
@@ -461,6 +461,19 @@ async function apiFetchInternal<T>(
       );
     }
     throw error;
+  }
+
+  // A negative readiness report is returned with HTTP 503. Preserve the
+  // individual checks for administrators without swallowing gateway errors.
+  if (
+    response.status === 503 &&
+    method === "GET" &&
+    path.split("?")[0] === "/api/production/readiness" &&
+    response.headers.get("content-type")?.includes("application/json")
+  ) {
+    const report = await response.clone().json().catch(() => null);
+    checkSession();
+    if (report?.ready === false && Array.isArray(report.checks)) return report as T;
   }
 
   if (!response.ok) {
@@ -3273,6 +3286,7 @@ export const productionApi = {
   readiness: (strict = true) =>
     apiFetch<Record<string, unknown>>(
       `/api/production/readiness?strict=${strict}`,
+      { cache: "no-store" },
     ),
 };
 

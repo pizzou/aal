@@ -117,3 +117,12 @@ test('late unauthorized responses cannot sign out a new session', async () => {
   await assert.rejects(pending, { name: 'AbortError' });
   assert.equal(compiled.exports.getAccessToken(), 'new');
 });
+
+test('readiness preserves negative reports without retrying or hiding gateway failures', async () => {
+  let calls = 0;
+  const report = { ready: false, checks: [{ name: 'database', pass: false }] };
+  global.fetch = async () => json(++calls === 1 ? report : { message: 'Unavailable' }, 503);
+  assert.deepEqual(await compiled.exports.productionApi.readiness(), report);
+  await assert.rejects(compiled.exports.productionApi.readiness(), { status: 503 });
+  assert.equal(calls, 2);
+});

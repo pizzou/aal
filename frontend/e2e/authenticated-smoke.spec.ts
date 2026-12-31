@@ -69,7 +69,17 @@ test.describe("AAL authenticated smoke", () => {
 
     for (const route of [
       "/aal-control-tower",
+      "/commercial?tab=customers",
       "/shipments",
+      "/deliveries",
+      "/payments",
+      "/billing/setup",
+      "/billing/hardening",
+      "/finance/supplier-bills",
+      "/finance/income-allocation",
+      "/finance/profit-allocation",
+      "/finance/ledger-export",
+      "/legacy-import",
       "/operations",
       "/mobile-ops",
       "/documents",
@@ -100,6 +110,14 @@ test.describe("AAL authenticated smoke", () => {
       expect(response?.ok(), route).toBe(true);
       await expect(page.getByRole("main").first()).toBeVisible();
       await expect(page).not.toHaveURL(/\/login/);
+      if (route === "/settings") {
+        const toggle = page.locator(".nav-tools button").first();
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      }
       await expect(page.locator("body")).not.toContainText(
         "Request failed with status 403",
       );

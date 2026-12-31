@@ -183,6 +183,9 @@ invoice_payload="$(jq -cn \
 invoice="$(json_post "$base/api/commercial/invoices" "$invoice_payload")"
 invoice_id="$(jq -er '.id' <<<"$invoice")"
 
+# Direct issuance must leave a usable pre-tax revenue basis for profit allocation.
+json_get "$base/api/shipments/$shipment_id" | jq -e '.amountBilledToClient == 100 and .currency == "USD"' >/dev/null
+
 echo "[10/12] payment + idempotency"
 payment_key="AAL-E2E-PAY-$(uuidgen 2>/dev/null || date -u +%Y%m%d%H%M%S)"
 payment_body="$(jq -cn --arg key "$payment_key" '{amount:100,currency:"USD",idempotencyKey:$key,reference:"AAL E2E"}')"

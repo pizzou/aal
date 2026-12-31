@@ -122,6 +122,13 @@ function makeIdempotencyKey() {
 }
 
 export default function BillingPage() {
+  const { accessToken, isLoading } = useAuth();
+  // AppShell handles redirection. Wait for the session before requesting invoices.
+  if (!accessToken) return isLoading ? <p role="status">Checking session…</p> : null;
+  return <AuthenticatedBilling />;
+}
+
+function AuthenticatedBilling() {
   const { role } = useAuth();
   const canApproveSpecialVat = role === "ADMIN" || role === "FINANCE";
   const [requestedShipmentId, setRequestedShipmentId] = useState("");

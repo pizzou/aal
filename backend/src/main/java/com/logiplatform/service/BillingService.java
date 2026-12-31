@@ -506,6 +506,17 @@ public class BillingService {
                                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                                                 "Invoice amount must match the shipment's governed client revenue");
                         }
+                        // Direct commercial invoices can supply the first price. Pricing is
+                        // locked after issuance, so persist the pre-tax amount in this transaction.
+                        if (governedAmount == null || governedAmount.signum() == 0) {
+                                try {
+                                        shipment.updateCommercialPricing(amount, shipment.getSupplierCost(),
+                                                        shipment.getOtherCost(), shipment.getOtherExpenses(), currency);
+                                } catch (IllegalArgumentException invalidPricing) {
+                                        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                                                        invalidPricing.getMessage(), invalidPricing);
+                                }
+                        }
                 }
 
                 java.util.Map<String, Object> defaultVatRule = financialHardening.defaultInvoiceVatRule(issueDate,

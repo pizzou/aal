@@ -52,8 +52,8 @@ export function setAccessToken(token: string | null): void {
   if (previous !== next) {
     authGeneration += 1;
     csrfToken = null;
-    getCache.clear();
-    getInflight.clear();
+    csrfRequest = null;
+    invalidateReads();
   }
 
   if (typeof window === "undefined") return;
@@ -129,6 +129,7 @@ async function ensureCsrf(forceRefresh = false): Promise<string> {
 
   if (forceRefresh) csrfToken = null;
 
+  const generation = authGeneration;
   const request = fetchWithTimeout(
     `${API_BASE}/api/auth/csrf`,
     {
@@ -153,11 +154,14 @@ async function ensureCsrf(forceRefresh = false): Promise<string> {
         );
       }
 
+      if (generation !== authGeneration) {
+        throw new DOMException("Session changed", "AbortError");
+      }
       csrfToken = body.token;
       return body.token;
     })
     .finally(() => {
-      csrfRequest = null;
+      if (generation === authGeneration) csrfRequest = null;
     });
 
   csrfRequest = request;
@@ -239,6 +243,15 @@ const getCache = new Map<
 >();
 const getInflight = new Map<string, Promise<unknown>>();
 
+let readGeneration = 0;
+const MAX_CACHED_READS = 100;
+
+function invalidateReads() {
+  readGeneration++;
+  getCache.clear();
+  getInflight.clear();
+}
+
 function requestTimeoutFor(path: string): number {
   if (path === "/api/auth/session") return AUTH_SESSION_TIMEOUT_MS;
   if (path === "/api/auth/login") return AUTH_LOGIN_TIMEOUT_MS;
@@ -316,13 +329,13 @@ export async function apiFetch<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
-  if (method !== "GET" || options.cache === "no-store" || options.signal) {
+  if (method !== "GET" || options.cache === "no-store" || options.signal || options.headers) {
     // Abort signals belong to one caller. Sharing a request would allow a
     // component unmount to cancel another component's active request.
     return apiFetchInternal<T>(path, options);
   }
 
-  const key = `${authGeneration}:${path}|${readStoredAccessToken() ?? "session"}`;
+  const key = path;
   const cached = getCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value as T;
 
@@ -369,20 +382,24 @@ async function apiFetchInternal<T>(
     PUBLIC_BEARER_EXEMPT_PATHS.has(path.split("?", 1)[0]) ||
     path.startsWith("/api/public/");
 
+  const requestGeneration = authGeneration;
+  const readVersion = readGeneration;
+  const bypassLocalCache = options.cache === "no-store" || !!options.signal || !!options.headers;
+
+  function checkSession() {
+    if (requestGeneration !== authGeneration) {
+      throw new DOMException("Session changed", "AbortError");
+    }
+  }
+
   if (mutating && !csrfExempt) {
     headers.set("X-CSRF-Token", await ensureCsrf());
   }
 
-  const bypassLocalCache = options.cache === "no-store";
-  const requestGeneration = authGeneration;
-  const cacheKey =
-    method === "GET"
-      ? `${requestGeneration}:${path}|${readStoredAccessToken() ?? "session"}`
-      : "";
-
   const doRequest = async (): Promise<Response> => {
     const maxAttempts = maxAttemptsFor(method, path);
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      checkSession();
       try {
         const response = await fetchWithTimeout(
           `${API_BASE}${path}`,
@@ -421,8 +438,8 @@ async function apiFetchInternal<T>(
     // has a recent successful snapshot. Never use stale data for a mutation or
     // an explicit HTTP response such as 401/403/404. Network/timeout failures
     // are the safe case for continuity.
-    if (method === "GET" && !bypassLocalCache) {
-      const stale = getCache.get(cacheKey);
+    if (method === "GET" && !bypassLocalCache && readVersion === readGeneration) {
+      const stale = getCache.get(path);
       const staleAvailable = stale && stale.staleUntil > Date.now();
       const message = error instanceof Error ? error.message : String(error);
       const transient =
@@ -452,9 +469,11 @@ async function apiFetchInternal<T>(
       `Request failed with status ${response.status}`,
     );
 
-    if (mutating && isCsrfFailure(response.status, message)) {
+    checkSession();
+    if (mutating && !csrfExempt && isCsrfFailure(response.status, message)) {
       csrfToken = null;
       headers.set("X-CSRF-Token", await ensureCsrf(true));
+      checkSession();
       response = await fetchWithTimeout(
         `${API_BASE}${path}`,
         { ...options, credentials: "include", headers },
@@ -469,7 +488,7 @@ async function apiFetchInternal<T>(
     }
 
     if (!response.ok) {
-      if (response.status === 401 && shouldAttachAuthentication(path)) {
+      if (requestGeneration === authGeneration && response.status === 401 && shouldAttachAuthentication(path)) {
         /*
          * A rejected login or incorrect OTP must NOT expire an existing
          * authenticated session globally. Only protected endpoints can
@@ -486,8 +505,9 @@ async function apiFetchInternal<T>(
     }
   }
 
+  checkSession();
+  if (mutating) invalidateReads();
   if (response.status === 204) {
-    if (mutating) getCache.clear();
     return undefined as T;
   }
 
@@ -495,19 +515,23 @@ async function apiFetchInternal<T>(
   if (!contentType.includes("application/json")) return undefined as T;
 
   const value = (await response.json()) as T;
+  checkSession();
   if (
     method === "GET" &&
     !bypassLocalCache &&
-    requestGeneration === authGeneration
+    readVersion === readGeneration
   ) {
     const now = Date.now();
-    getCache.set(cacheKey, {
+    getCache.delete(path);
+    if (getCache.size >= MAX_CACHED_READS) {
+      const oldest = getCache.keys().next();
+      if (!oldest.done) getCache.delete(oldest.value);
+    }
+    getCache.set(path, {
       expiresAt: now + GET_CACHE_TTL_MS,
       staleUntil: now + GET_CACHE_TTL_MS + GET_STALE_GRACE_MS,
       value,
     });
-  } else {
-    getCache.clear();
   }
   return value;
 }
@@ -1596,6 +1620,7 @@ export async function downloadAwbPdf(shipmentId: string): Promise<void> {
     headers,
     `/api/shipments/${requireShipmentId(shipmentId, "download air waybill")}/documents/awb`,
   );
+  const generation = authGeneration;
   const response = await fetch(awbDownloadUrl(shipmentId), {
     method: "GET",
     credentials: "include",
@@ -1607,7 +1632,7 @@ export async function downloadAwbPdf(shipmentId: string): Promise<void> {
       response,
       `Unable to download AWB (HTTP ${response.status})`,
     );
-    if (response.status === 401) {
+    if (generation === authGeneration && response.status === 401) {
       notifyAuthenticationExpired();
     }
     throw new ApiError(response.status, message);
@@ -2354,6 +2379,7 @@ export function openOperationsEventStream(handlers: {
   onEvent?: (event: { type: string; data: unknown }) => void;
   onError?: (status?: number) => void;
 }) {
+  const generation = authGeneration;
   let stopped = false;
   let controller: AbortController | null = null;
   let reconnectTimer: number | null = null;
@@ -2368,7 +2394,7 @@ export function openOperationsEventStream(handlers: {
   };
 
   const connect = async () => {
-    if (stopped) return;
+    if (stopped || generation !== authGeneration) return;
 
     controller = new AbortController();
     const headers = new Headers({
@@ -2386,11 +2412,16 @@ export function openOperationsEventStream(handlers: {
         signal: controller.signal,
       });
 
+      if (stopped || generation !== authGeneration) {
+        controller.abort();
+        return;
+      }
       if (!response.ok || !response.body) {
         handlers.onError?.(response.status);
 
         if (response.status === 401) {
           notifyAuthenticationExpired();
+          return;
         }
 
         scheduleReconnect();
@@ -2413,6 +2444,10 @@ export function openOperationsEventStream(handlers: {
 
       while (!stopped) {
         const { value, done } = await reader.read();
+        if (generation !== authGeneration) {
+          await reader.cancel();
+          return;
+        }
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
 
@@ -2454,7 +2489,7 @@ export function openOperationsEventStream(handlers: {
   };
 
   const scheduleReconnect = () => {
-    if (stopped || reconnectTimer !== null) return;
+    if (stopped || generation !== authGeneration || reconnectTimer !== null) return;
     const delay = Math.min(30000, 1000 * 2 ** reconnectAttempt);
     reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
     reconnectTimer = window.setTimeout(() => {

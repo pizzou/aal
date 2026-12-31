@@ -33,19 +33,18 @@ public class OperationsEventStreamService {
     public SseEmitter subscribe(UUID tenantId) {
         if (tenantId == null) throw new IllegalArgumentException("tenantId must not be null");
 
-        CopyOnWriteArrayList<SseEmitter> tenantStreams =
-                streams.computeIfAbsent(tenantId, key -> new CopyOnWriteArrayList<>());
-
-        while (tenantStreams.size() >= maxConnectionsPerTenant) {
-            SseEmitter oldest = tenantStreams.get(0);
-            removeEmitter(tenantId, tenantStreams, oldest);
-            oldest.complete();
-        }
-
         SseEmitter emitter = new SseEmitter(timeoutMs);
-        tenantStreams.add(emitter);
+        SseEmitter evicted;
+        // Serialize membership changes only. Never run callbacks or network I/O
+        // under this lock, including when the tenant has a single allowed slot.
+        synchronized (streams) {
+            var active = streams.computeIfAbsent(tenantId, key -> new CopyOnWriteArrayList<>());
+            evicted = active.size() >= maxConnectionsPerTenant ? active.remove(0) : null;
+            active.add(emitter);
+        }
+        if (evicted != null) evicted.complete();
 
-        Runnable cleanup = () -> removeEmitter(tenantId, tenantStreams, emitter);
+        Runnable cleanup = () -> removeEmitter(tenantId, emitter);
         emitter.onCompletion(cleanup);
         emitter.onTimeout(cleanup);
         emitter.onError(error -> cleanup.run());
@@ -72,14 +71,18 @@ public class OperationsEventStreamService {
             try {
                 emitter.send(SseEmitter.event().name(eventType).data(data));
             } catch (IOException | IllegalStateException ex) {
-                removeEmitter(tenantId, tenantStreams, emitter);
+                removeEmitter(tenantId, emitter);
                 emitter.completeWithError(ex);
             }
         }
     }
 
-    private void removeEmitter(UUID tenantId, CopyOnWriteArrayList<SseEmitter> tenantStreams, SseEmitter emitter) {
-        tenantStreams.remove(emitter);
-        if (tenantStreams.isEmpty()) streams.remove(tenantId, tenantStreams);
+    private void removeEmitter(UUID tenantId, SseEmitter emitter) {
+        synchronized (streams) {
+            var active = streams.get(tenantId);
+            if (active == null) return;
+            active.remove(emitter);
+            if (active.isEmpty()) streams.remove(tenantId);
+        }
     }
 }

@@ -79,3 +79,41 @@ test('financial mutations never retry on HTTP 503', async () => {
   }), (error) => error instanceof ApiError && error.status === 503);
   assert.equal(attempts, 1);
 });
+
+test('a completed write separates new reads from unfinished old reads', async () => {
+  setAccessToken('mutation-race');
+  let finish;
+  let reads = 0;
+  global.fetch = async (url, init) => {
+    if (url.endsWith('/csrf')) return json({ token: 'test' });
+    if (init.method === 'POST') return new Response('ok');
+    if (++reads === 1) return new Promise(resolve => { finish = resolve; });
+    return json({ version: reads });
+  };
+  const path = '/api/shipments';
+  const old = apiFetch(path);
+  await apiFetch(path, { method: 'POST' });
+  const fresh = apiFetch(path);
+  finish(json({ version: 1 }));
+  await old;
+  assert.equal((await fresh).version, 2);
+  assert.equal((await apiFetch(path)).version, 2);
+});
+
+test('no-store reads leave unrelated cached results intact', async () => {
+  setAccessToken('cache-test');
+  let calls = 0;
+  global.fetch = async () => json(++calls);
+  await apiFetch('/api/shipments');
+  await apiFetch('/api/auth/session', { cache: 'no-store' });
+  assert.equal(await apiFetch('/api/shipments'), 1);
+});
+
+test('late unauthorized responses cannot sign out a new session', async () => {
+  setAccessToken('old');
+  global.fetch = async () => json({ message: 'Expired' }, 401);
+  const pending = apiFetch('/api/shipments');
+  setAccessToken('new');
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(compiled.exports.getAccessToken(), 'new');
+});

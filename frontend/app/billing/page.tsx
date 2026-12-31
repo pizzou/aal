@@ -166,10 +166,6 @@ export default function BillingPage() {
   const [incomeSources, setIncomeSources] = useState<FinanceIncomeSource[]>([]);
   const [incomeSourceId, setIncomeSourceId] = useState("");
   const [reconciliation, setReconciliation] = useState<any>(null);
-  const [lastReceipt, setLastReceipt] = useState<{
-    paymentId: string;
-    receiptNo: string | null;
-  } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -620,21 +616,6 @@ export default function BillingPage() {
         },
       );
 
-      let receipt: { paymentId: string; receiptNo: string | null } | null =
-        null;
-      try {
-        receipt = await apiFetch<{
-          paymentId: string;
-          receiptNo: string | null;
-        }>(
-          `/api/finance/documents/invoices/${paymentInvoice.id}/latest-receipt`,
-        );
-      } catch {
-        // The collection itself has already succeeded; receipt lookup is a
-        // convenience step and must not make a successful payment look failed.
-      }
-
-      setLastReceipt(receipt);
       pendingPaymentKey.current = null;
       setPaymentInvoice(null);
       setPaymentAmount("");
@@ -722,47 +703,6 @@ export default function BillingPage() {
         exception instanceof Error
           ? exception.message
           : "Unable to email invoice.",
-      );
-    }
-  }
-
-  async function downloadReceipt(paymentId: string) {
-    try {
-      await downloadApiFile(
-        `/api/finance/documents/payments/${paymentId}/receipt/pdf`,
-        "payment-receipt.pdf",
-      );
-    } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "Unable to download receipt.",
-      );
-    }
-  }
-
-  async function emailReceipt(paymentId: string) {
-    const recipientEmail = window.prompt(
-      "Client email (leave blank to use the shipment notification email):",
-      "",
-    );
-    if (recipientEmail === null) return;
-    try {
-      await apiFetch<void>(
-        `/api/finance/documents/payments/${paymentId}/receipt/email`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            recipientEmail: recipientEmail.trim() || undefined,
-          }),
-        },
-      );
-      setSuccess("Payment receipt was accepted for email delivery.");
-    } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "Unable to email receipt.",
       );
     }
   }
@@ -1273,123 +1213,6 @@ export default function BillingPage() {
                   return null;
                 }
 
-                async function viewInvoice(invoice: Invoice) {
-                  const tab = window.open("about:blank", "_blank");
-                  if (!tab) {
-                    setError(
-                      "Your browser blocked the invoice PDF tab. Allow pop-ups for this AAL site and try again.",
-                    );
-                    return;
-                  }
-                  tab.document.title = `Invoice ${invoice.invoiceNo}`;
-                  tab.document.body.innerHTML =
-                    "<p style='font-family: sans-serif; padding: 24px'>Loading invoice PDF…</p>";
-                  try {
-                    const blob = await fetchApiBlob(
-                      `/api/finance/documents/invoices/${invoice.id}/pdf`,
-                    );
-                    const objectUrl = URL.createObjectURL(blob);
-                    tab.location.href = objectUrl;
-                    window.setTimeout(
-                      () => URL.revokeObjectURL(objectUrl),
-                      5 * 60 * 1000,
-                    );
-                  } catch (exception) {
-                    tab.close();
-                    setError(
-                      exception instanceof Error
-                        ? exception.message
-                        : "Unable to open invoice PDF.",
-                    );
-                  }
-                }
-
-                async function downloadInvoice(invoice: Invoice) {
-                  try {
-                    await downloadApiFile(
-                      `/api/finance/documents/invoices/${invoice.id}/pdf`,
-                      `invoice-${invoice.invoiceNo}.pdf`,
-                    );
-                  } catch (exception) {
-                    setError(
-                      exception instanceof Error
-                        ? exception.message
-                        : "Unable to download invoice.",
-                    );
-                  }
-                }
-
-                async function emailInvoice(invoice: Invoice) {
-                  const recipientEmail = window.prompt(
-                    "Client email (leave blank to use the shipment notification email):",
-                    "",
-                  );
-                  if (recipientEmail === null) return;
-                  try {
-                    await apiFetch<void>(
-                      `/api/finance/documents/invoices/${invoice.id}/email`,
-                      {
-                        method: "POST",
-                        body: JSON.stringify({
-                          recipientEmail: recipientEmail.trim() || undefined,
-                        }),
-                      },
-                    );
-                    setSuccess(
-                      `Invoice ${invoice.invoiceNo} was accepted for email delivery.`,
-                    );
-                  } catch (exception) {
-                    setError(
-                      exception instanceof Error
-                        ? exception.message
-                        : "Unable to email invoice.",
-                    );
-                  }
-                }
-
-                async function downloadReceipt(paymentId: string) {
-                  try {
-                    await downloadApiFile(
-                      `/api/finance/documents/payments/${paymentId}/receipt/pdf`,
-                      "payment-receipt.pdf",
-                    );
-                  } catch (exception) {
-                    setError(
-                      exception instanceof Error
-                        ? exception.message
-                        : "Unable to download receipt.",
-                    );
-                  }
-                }
-
-                async function emailReceipt(paymentId: string) {
-                  const recipientEmail = window.prompt(
-                    "Client email (leave blank to use the shipment notification email):",
-                    "",
-                  );
-                  if (recipientEmail === null) return;
-                  try {
-                    await apiFetch<void>(
-                      `/api/finance/documents/payments/${paymentId}/receipt/email`,
-                      {
-                        method: "POST",
-                        body: JSON.stringify({
-                          recipientEmail: recipientEmail.trim() || undefined,
-                        }),
-                      },
-                    );
-                    setSuccess(
-                      "Payment receipt was accepted for email delivery.",
-                    );
-                  } catch (exception) {
-                    setError(
-                      exception instanceof Error
-                        ? exception.message
-                        : "Unable to email receipt.",
-                    );
-                  }
-                }
-
                 return (
                   <>
                     <div>
@@ -1642,123 +1465,6 @@ export default function BillingPage() {
               {!loading &&
                 filtered.map((invoice) => {
                   const shipment = shipmentForInvoice(invoice);
-
-                  async function viewInvoice(invoice: Invoice) {
-                    const tab = window.open("about:blank", "_blank");
-                    if (!tab) {
-                      setError(
-                        "Your browser blocked the invoice PDF tab. Allow pop-ups for this AAL site and try again.",
-                      );
-                      return;
-                    }
-                    tab.document.title = `Invoice ${invoice.invoiceNo}`;
-                    tab.document.body.innerHTML =
-                      "<p style='font-family: sans-serif; padding: 24px'>Loading invoice PDF…</p>";
-                    try {
-                      const blob = await fetchApiBlob(
-                        `/api/finance/documents/invoices/${invoice.id}/pdf`,
-                      );
-                      const objectUrl = URL.createObjectURL(blob);
-                      tab.location.href = objectUrl;
-                      window.setTimeout(
-                        () => URL.revokeObjectURL(objectUrl),
-                        5 * 60 * 1000,
-                      );
-                    } catch (exception) {
-                      tab.close();
-                      setError(
-                        exception instanceof Error
-                          ? exception.message
-                          : "Unable to open invoice PDF.",
-                      );
-                    }
-                  }
-
-                  async function downloadInvoice(invoice: Invoice) {
-                    try {
-                      await downloadApiFile(
-                        `/api/finance/documents/invoices/${invoice.id}/pdf`,
-                        `invoice-${invoice.invoiceNo}.pdf`,
-                      );
-                    } catch (exception) {
-                      setError(
-                        exception instanceof Error
-                          ? exception.message
-                          : "Unable to download invoice.",
-                      );
-                    }
-                  }
-
-                  async function emailInvoice(invoice: Invoice) {
-                    const recipientEmail = window.prompt(
-                      "Client email (leave blank to use the shipment notification email):",
-                      "",
-                    );
-                    if (recipientEmail === null) return;
-                    try {
-                      await apiFetch<void>(
-                        `/api/finance/documents/invoices/${invoice.id}/email`,
-                        {
-                          method: "POST",
-                          body: JSON.stringify({
-                            recipientEmail: recipientEmail.trim() || undefined,
-                          }),
-                        },
-                      );
-                      setSuccess(
-                        `Invoice ${invoice.invoiceNo} was accepted for email delivery.`,
-                      );
-                    } catch (exception) {
-                      setError(
-                        exception instanceof Error
-                          ? exception.message
-                          : "Unable to email invoice.",
-                      );
-                    }
-                  }
-
-                  async function downloadReceipt(paymentId: string) {
-                    try {
-                      await downloadApiFile(
-                        `/api/finance/documents/payments/${paymentId}/receipt/pdf`,
-                        "payment-receipt.pdf",
-                      );
-                    } catch (exception) {
-                      setError(
-                        exception instanceof Error
-                          ? exception.message
-                          : "Unable to download receipt.",
-                      );
-                    }
-                  }
-
-                  async function emailReceipt(paymentId: string) {
-                    const recipientEmail = window.prompt(
-                      "Client email (leave blank to use the shipment notification email):",
-                      "",
-                    );
-                    if (recipientEmail === null) return;
-                    try {
-                      await apiFetch<void>(
-                        `/api/finance/documents/payments/${paymentId}/receipt/email`,
-                        {
-                          method: "POST",
-                          body: JSON.stringify({
-                            recipientEmail: recipientEmail.trim() || undefined,
-                          }),
-                        },
-                      );
-                      setSuccess(
-                        "Payment receipt was accepted for email delivery.",
-                      );
-                    } catch (exception) {
-                      setError(
-                        exception instanceof Error
-                          ? exception.message
-                          : "Unable to email receipt.",
-                      );
-                    }
-                  }
 
                   return (
                     <tr key={invoice.id}>

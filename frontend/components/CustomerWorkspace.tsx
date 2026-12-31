@@ -13,10 +13,6 @@ import {
   reportsApi,
   shipmentsApi,
 } from "@/lib/api-client";
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
 function err(e: unknown) {
   return e instanceof ApiError || e instanceof Error
     ? e.message

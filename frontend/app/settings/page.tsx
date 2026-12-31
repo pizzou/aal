@@ -7,7 +7,6 @@ import {
   settingsApi,
   productionApi,
   excelReconciliationApi,
-  AalSystemSetting,
 } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
@@ -80,7 +79,6 @@ export default function SettingsPage() {
   const router = useRouter();
   const [active, setActive] = useState("GENERAL");
   const [values, setValues] = useState<Record<string, string>>({});
-  const [stored, setStored] = useState<AalSystemSetting[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [readiness, setReadiness] = useState<Record<string, unknown> | null>(
@@ -104,7 +102,6 @@ export default function SettingsPage() {
     settingsApi
       .list()
       .then((rows) => {
-        setStored(rows);
         const next: Record<string, string> = {};
         rows.forEach((r) => {
           next[`${r.group}.${r.key}`] = r.value ?? "";
@@ -136,10 +133,6 @@ export default function SettingsPage() {
     setMessage("");
     try {
       const saved = await settingsApi.save(group, key, value);
-      setStored((current) => [
-        ...current.filter((x) => !(x.group === group && x.key === key)),
-        saved,
-      ]);
       setValues((current) => ({
         ...current,
         [`${group}.${key}`]: saved.value ?? "",

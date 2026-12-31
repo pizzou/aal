@@ -2,7 +2,9 @@ import http from 'k6/http';
 import { check } from 'k6';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const RATE = Number(__ENV.RATE || 10);
+// Default to a single client's request budget. Explicit RATE remains requests per second.
+const RATE = Number(__ENV.RATE || 1);
+const PERIOD = __ENV.RATE ? '1s' : '8s';
 const DURATION = __ENV.DURATION || '2m';
 
 export const options = {
@@ -10,13 +12,15 @@ export const options = {
     public_quote: {
       executor: 'constant-arrival-rate',
       rate: RATE,
-      timeUnit: '1s',
+      timeUnit: PERIOD,
       duration: DURATION,
       preAllocatedVUs: Math.max(RATE * 2, 20),
       maxVUs: Math.max(RATE * 5, 50),
     },
   },
   thresholds: {
+    checks: ['rate==1'],
+    dropped_iterations: ['count==0'],
     http_req_failed: ['rate<0.02'],
     http_req_duration: ['p(95)<1500', 'p(99)<3000'],
   },

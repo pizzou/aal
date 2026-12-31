@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ApiError,
   OperationalException,
   operationsApi,
   shipmentsApi,

@@ -79,10 +79,6 @@ const capabilities: ReadonlyArray<readonly [ProviderCapabilityKey, string]> = [
   ["webhooks", "Webhooks"],
 ];
 
-function capability(value?: boolean) {
-  return value ? "Available" : "Not configured";
-}
-
 function providerName(code?: string) {
   switch ((code || "").toUpperCase()) {
     case "CARGOAI":
@@ -95,19 +91,6 @@ function providerName(code?: string) {
       return "Generic HTTP provider";
     default:
       return code || "Unknown provider";
-  }
-}
-
-function providerDescription(code?: string) {
-  switch ((code || "").toUpperCase()) {
-    case "CARGOAI":
-      return "Aggregation path for live schedules, rates, eBooking and tracking. Coverage depends on the AAL CargoCONNECT account and contracted airline coverage.";
-    case "QATAR":
-      return "Direct Qatar availability/rate adapter. The current AAL adapter intentionally does not invent a private booking contract.";
-    case "LHCARGO":
-      return "Direct shipment-tracking adapter. SmartBooking requires Lufthansa Cargo partner provisioning and tenant-specific credentials.";
-    default:
-      return "Custom provider adapter. Configure only against the provider's documented production API contract.";
   }
 }
 

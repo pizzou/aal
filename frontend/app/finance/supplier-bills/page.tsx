@@ -95,7 +95,7 @@ export default function SupplierBillsPage() {
     return [...map.entries()];
   }, [bills]);
 
-  if (isLoading) return <main className="page-container"><p>Loading finance...</p></main>;
+  if (isLoading || (allowed && !!accessToken && loading)) return <main className="page-container"><p>Loading finance...</p></main>;
   if (!allowed || !accessToken) return <main className="page-container"><h1>Finance access required</h1><p>Supplier invoices and settlements require finance or administrator authority.</p></main>;
 
   return <main className="page-container">

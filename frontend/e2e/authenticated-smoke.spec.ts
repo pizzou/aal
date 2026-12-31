@@ -1,3 +1,4 @@
+import { readFile, stat } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 
 type PlaywrightRuntimeGlobal = typeof globalThis & {
@@ -17,6 +18,7 @@ test.describe("AAL authenticated smoke", () => {
   );
 
   test("login, dashboard and core modules", async ({ page }) => {
+    test.setTimeout(180_000);
     const malformedShipmentRequests: string[] = [];
     page.on("request", (request) => {
       const url = request.url();
@@ -28,19 +30,33 @@ test.describe("AAL authenticated smoke", () => {
     await page.goto("/login");
     await page.getByLabel(/email/i).fill(email!);
     await page.getByLabel(/password/i).fill(password!);
-    await page.getByRole("button", { name: /continue|sign in|login/i }).click();
+    const started = Date.now();
+    await page.getByRole("button", { name: "Continue" }).click();
 
-    // If OTP is enabled, the application must present the OTP challenge rather than silently bypassing it.
-    if (await page.getByLabel(/otp|verification code/i).count()) {
-      const otp = env.E2E_OTP;
-      test.skip(
-        !otp,
-        "OTP is enabled; set E2E_OTP to run the full authenticated smoke",
-      );
-      await page.getByLabel(/otp|verification code/i).fill(otp!);
-      await page
-        .getByRole("button", { name: /verify|continue|sign in/i })
-        .click();
+    // Wait for the asynchronous challenge or redirect before deciding which flow to test.
+    const code = page.getByLabel("Email verification code");
+    await expect.poll(async () =>
+      (await code.isVisible()) || page.url().includes("/aal-control-tower"),
+      { timeout: 70000 },
+    ).toBe(true);
+    if (await code.isVisible()) {
+      let otp = env.E2E_OTP;
+      const file = env.E2E_OTP_FILE;
+      test.skip(!otp && !file, "Provide a test OTP or a local test mailbox file");
+      if (file) {
+        await expect(page.getByText(/Verification email accepted for sending/i)).toBeVisible({ timeout: 40000 });
+        await expect.poll(async () => {
+          try {
+            if ((await stat(file)).mtimeMs < started) return false;
+            otp = (await readFile(file, "utf8")).trim();
+            return /^\d{6}$/.test(otp);
+          } catch {
+            return false;
+          }
+        }, { timeout: 40000 }).toBe(true);
+      }
+      await code.fill(otp!);
+      await page.getByRole("button", { name: /Verify & Enter/i }).click();
     }
 
     await page.waitForURL(/\/aal-control-tower/);
@@ -80,7 +96,10 @@ test.describe("AAL authenticated smoke", () => {
       "/rail",
       "/new-shipment",
     ]) {
-      await page.goto(route);
+      const response = await page.goto(route);
+      expect(response?.ok(), route).toBe(true);
+      await expect(page.getByRole("main").first()).toBeVisible();
+      await expect(page).not.toHaveURL(/\/login/);
       await expect(page.locator("body")).not.toContainText(
         "Request failed with status 403",
       );

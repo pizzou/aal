@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# This is a non-destructive contract test. It proves the application's UNKNOWN
-# state/reconciliation path exists without fabricating a provider success.
+# Read-only prerequisite check. Reconciliation requires a separate provider sandbox test.
 : "${BASE_URL:?Set BASE_URL}"
 : "${ACCESS_TOKEN:?Set ACCESS_TOKEN}"
 
@@ -11,9 +10,15 @@ health="$(curl --fail-with-body --silent --show-error --max-time 30 \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   "$BASE_URL/api/air-cargo/integration/health")"
 
-jq -e '.providers | type == "array"' <<<"$health" >/dev/null
-jq -e '[.providers[] | select(.capabilities.booking == true)] | length >= 0' <<<"$health" >/dev/null
+if ! jq -e --arg provider "${PROVIDER_CODE:-}" '
+  .liveBooking == true and
+  (.providers | type == "array") and
+  any(.providers[];
+    .configured == true and .scheduleSearch == true and .booking == true and
+    ($provider == "" or .code == $provider))
+' <<<"$health" >/dev/null; then
+  echo "No matching configured search and booking provider. Reconciliation remains untested." >&2
+  exit 1
+fi
 
-echo "Unknown-outcome contract prerequisites are present."
-echo "A real provider timeout/unknown test must be executed in provider UAT by injecting"
-echo "a provider-side timeout/network failure and then verifying UNKNOWN -> reconciliation."
+echo "A booking provider is configured. Timeout reconciliation still requires provider UAT."

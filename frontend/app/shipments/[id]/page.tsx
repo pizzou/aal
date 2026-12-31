@@ -43,11 +43,6 @@ export default function ShipmentTrackingPage() {
     temperatureCelsius: "",
     humidityPercent: "",
   });
-  const [thresholdForm, setThresholdForm] = useState({
-    minTemperatureCelsius: "",
-    maxTemperatureCelsius: "",
-  });
-  const [weightKg, setWeightKg] = useState("");
   const [notificationEmail, setNotificationEmail] = useState("");
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [flightNumber, setFlightNumber] = useState("");
@@ -111,7 +106,6 @@ export default function ShipmentTrackingPage() {
       // history/sensor endpoint cannot hide the core shipment details.
       const s = await shipmentsApi.get(shipmentId);
       setShipment(s);
-      setWeightKg(s.weightKg != null ? String(s.weightKg) : "");
       setPricingForm({
         clientRevenue:
           s.amountBilledToClient != null && s.amountBilledToClient > 0
@@ -161,38 +155,6 @@ export default function ShipmentTrackingPage() {
         err instanceof ApiError
           ? err.message
           : "Failed to load tracking history",
-      );
-    }
-  }
-
-  async function saveWeight(e: React.FormEvent) {
-    e.preventDefault();
-    if (!hasValidShipmentId) {
-      setError("A valid shipment ID is required to update the shipment.");
-      return;
-    }
-    try {
-      await shipmentsApi.updateWeight(shipmentId, Number(weightKg));
-      refresh();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save weight");
-    }
-  }
-
-  async function saveNotificationEmail(e: React.FormEvent) {
-    e.preventDefault();
-    if (!hasValidShipmentId) {
-      setError("A valid shipment ID is required to update the shipment.");
-      return;
-    }
-    try {
-      await shipmentsApi.updateNotificationEmail(shipmentId, notificationEmail);
-      refresh();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Failed to save notification email",
       );
     }
   }
@@ -344,28 +306,6 @@ export default function ShipmentTrackingPage() {
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to record reading",
-      );
-    }
-  }
-
-  async function saveThreshold(e: React.FormEvent) {
-    e.preventDefault();
-    if (!hasValidShipmentId) {
-      setError("A valid shipment ID is required to save sensor thresholds.");
-      return;
-    }
-    try {
-      await sensorsApi.setThreshold(shipmentId, {
-        minTemperatureCelsius: thresholdForm.minTemperatureCelsius
-          ? Number(thresholdForm.minTemperatureCelsius)
-          : undefined,
-        maxTemperatureCelsius: thresholdForm.maxTemperatureCelsius
-          ? Number(thresholdForm.maxTemperatureCelsius)
-          : undefined,
-      });
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Failed to save threshold",
       );
     }
   }

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
-  ApiError,
   ClientRecord,
   commandCenterApi,
   commercialApi,
@@ -39,8 +38,6 @@ const statuses = [
   "ON_HOLD",
   "CANCELLED",
 ];
-
-const paymentStatuses = ["Outstanding", "Paid"];
 
 type FormState = {
   referenceCode: string;

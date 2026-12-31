@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -53,6 +53,7 @@ export default function AirCargoPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const searchVersion = useRef(0);
   const [optimizing, setOptimizing] = useState(false);
   const [verifyingProvider, setVerifyingProvider] = useState(false);
   const [verifyingAllProviders, setVerifyingAllProviders] = useState(false);
@@ -281,6 +282,8 @@ export default function AirCargoPage() {
       return;
     }
 
+    const version = ++searchVersion.current;
+    setOptimizing(false);
     setLoading(true);
     setError("");
     setMessage("");
@@ -298,18 +301,27 @@ export default function AirCargoPage() {
       // Route optimization runs against that persisted snapshot without blocking
       // the first result render.
       const flightResults = await airCargoApi.searchFlights(request);
+      if (version !== searchVersion.current) return;
       setFlights(flightResults);
       setRoutes([]);
       setOptimizing(true);
       void airCargoApi
         .optimizeRoutes(request)
-        .then(setRoutes)
-        .catch(() => setRoutes([]))
-        .finally(() => setOptimizing(false));
+        .then((results) => {
+          if (version === searchVersion.current) setRoutes(results);
+        })
+        .catch(() => {
+          if (version === searchVersion.current) setError("Route recommendations unavailable.");
+        })
+        .finally(() => {
+          if (version === searchVersion.current) setOptimizing(false);
+        });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Air cargo search failed");
+      if (version === searchVersion.current) {
+        setError(e instanceof ApiError ? e.message : "Air cargo search failed");
+      }
     } finally {
-      setLoading(false);
+      if (version === searchVersion.current) setLoading(false);
     }
   }
 
@@ -1043,7 +1055,7 @@ export default function AirCargoPage() {
           ))}
           {!routes.length && (
             <div className="empty" style={{ gridColumn: "1/-1" }}>
-              Route recommendations appear after a search.
+              {optimizing ? "Finding recommended routes…" : "Route recommendations appear after a search."}
             </div>
           )}
         </div>

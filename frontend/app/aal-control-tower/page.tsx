@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AdvancedDashboard,
   DashboardOverview,
-  ApiError,
   Shipment,
   commandCenterApi,
   shipmentsApi,

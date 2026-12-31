@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import ShipmentCreateForm from "@/components/ShipmentCreateForm";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { ApiError, Shipment, shipmentsApi } from "@/lib/api-client";
@@ -146,7 +146,7 @@ function ShipmentWorkspace() {
     setPage(0);
   }, [query, mode, status]);
 
-  const rows = useMemo(() => shipments, [shipments]);
+  const rows = shipments;
 
   if (isLoading || !accessToken) {
     return null;
@@ -175,15 +175,21 @@ function ShipmentWorkspace() {
     0,
   );
 
-  const billed = rows.reduce(
-    (sum, shipment) => sum + (shipment.amountBilledToClient ?? 0),
-    0,
-  );
-
-  const outstanding = rows.reduce(
-    (sum, shipment) => sum + (shipment.amountRemaining ?? 0),
-    0,
-  );
+  // Never add amounts denominated in different currencies.
+  const totals = new Map<string, { billed: number; outstanding: number }>();
+  for (const row of rows) {
+    const code = row.currency?.trim().toUpperCase() || "Unspecified";
+    const sum = totals.get(code) ?? { billed: 0, outstanding: 0 };
+    sum.billed += row.amountBilledToClient ?? 0;
+    sum.outstanding += row.amountRemaining ?? 0;
+    totals.set(code, sum);
+  }
+  function balances(field: "billed" | "outstanding") {
+    if (!totals.size) return "—";
+    return Array.from(totals, ([code, sum]) => (
+      <div key={code}>{money(sum[field], code)}</div>
+    ));
+  }
 
   const activeShipments = rows.filter(
     (shipment) =>
@@ -243,11 +249,10 @@ function ShipmentWorkspace() {
         <div className="register-overview-copy">
           <span>AAL DAILY OPERATING LEDGER</span>
 
-          <h2>Every shipment. Every kilogram. Every franc.</h2>
+          <h2>Shipment register</h2>
 
           <p>
-            This register brings the MOTHERSHIP spreadsheet workflow into a
-            searchable operational system.
+            Search by shipment, customer or route. Totals reflect the current page.
           </p>
         </div>
 
@@ -281,17 +286,17 @@ function ShipmentWorkspace() {
         <div className="card kpi premium-kpi">
           <div className="kpi-label">Client billing</div>
 
-          <div className="kpi-value">{money(billed)}</div>
+          <div className="kpi-value">{balances("billed")}</div>
 
-          <div className="kpi-meta">Amount billed across register</div>
+          <div className="kpi-meta">Shipment pricing on this page</div>
         </div>
 
         <div className="card kpi premium-kpi">
           <div className="kpi-label">Outstanding</div>
 
-          <div className="kpi-value">{money(outstanding)}</div>
+          <div className="kpi-value">{balances("outstanding")}</div>
 
-          <div className="kpi-meta">Customer balances</div>
+          <div className="kpi-meta">Customer balances on this page</div>
         </div>
 
         <div className="card kpi premium-kpi">
@@ -429,7 +434,7 @@ function ShipmentWorkspace() {
                   <td>
                     {money(
                       shipment.amountBilledToClient,
-                      shipment.currency || "USD",
+                      shipment.currency || "Unspecified",
                     )}
                   </td>
 
@@ -437,7 +442,7 @@ function ShipmentWorkspace() {
                     <strong>
                       {money(
                         shipment.amountRemaining,
-                        shipment.currency || "USD",
+                        shipment.currency || "Unspecified",
                       )}
                     </strong>
                   </td>

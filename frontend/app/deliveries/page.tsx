@@ -1,7 +1,8 @@
 "use client";
 
+import ShipmentLookup, { includeShipment } from "@/components/ShipmentLookup";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
   ApiError,
@@ -31,7 +32,7 @@ export default function DeliveriesPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
-  const [query, setQuery] = useState("");
+
 
   useEffect(() => {
     const url = new URLSearchParams(window.location.search);
@@ -47,12 +48,11 @@ export default function DeliveriesPage() {
       .list({ page: 0, size: 100 })
       .then(async (page) => {
         if (!mounted) return;
-        setShipments(page.content);
         // A direct link must work even when a shipment is no longer in page 1.
         if (selectedId && !page.content.some((s) => s.id === selectedId)) {
           const one = await shipmentsApi.get(selectedId);
           if (mounted) setShipments([one, ...page.content]);
-        }
+        } else setShipments(page.content);
       })
       .catch((e) => {
         if (mounted)
@@ -67,27 +67,24 @@ export default function DeliveriesPage() {
   }, [accessToken, reload, selectedId]);
 
   const selected = shipments.find((s) => s.id === selectedId);
-  const rows = useMemo(
-    () =>
-      shipments.filter((s) => {
-        const q = query.toLowerCase().trim();
-        return (
-          !q ||
-          [s.referenceCode, s.clientName, s.destinationAddress].some((v) =>
-            String(v || "")
-              .toLowerCase()
-              .includes(q),
-          )
-        );
-      }),
-    [shipments, query],
-  );
+  function selectShipment(id: string) {
+    if (id === selectedId || saving) return;
+    setSelectedId(id);
+    setRecipient("");
+    setPhone("");
+    setNotes("");
+    setConfirmDelivered(false);
+    setSignatureFile(null);
+    setPhotoFile(null);
+    setSuccess("");
+    setError("");
+  }
 
   async function savePod(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
     setSuccess("");
-    if (!selected || !deliveryReady.has(selected.status)) {
+    if (loading || !selected || isDelivered(selected.status) || !deliveryReady.has(selected.status)) {
       setError(
         "Shipment must reach its final destination (ARRIVED or OUT_FOR_DELIVERY) before POD can be recorded.",
       );
@@ -221,28 +218,15 @@ export default function DeliveriesPage() {
       <section className="grid grid-2" style={{ marginTop: 18 }}>
         <div className="card">
           <h2 className="card-title">Select shipment</h2>
-          <label className="field">
-            <span>Search by reference or customer</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Shipment reference / customer"
-            />
-          </label>
+          <ShipmentLookup disabled={saving || loading} choose={(item) => {
+            setShipments(current => includeShipment(current, item));
+            selectShipment(item.id);
+          }} />
           <label className="field">
             <span>Shipment</span>
-            <select
-              value={selectedId}
-              onChange={(e) => {
-                setSelectedId(e.target.value);
-                setSignatureFile(null);
-                setPhotoFile(null);
-                setSuccess("");
-                setError("");
-              }}
-            >
+            <select value={selectedId} disabled={saving} onChange={e => selectShipment(e.target.value)}>
               <option value="">Choose shipment…</option>
-              {rows.map((s) => (
+              {shipments.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.referenceCode} · {s.clientName || "No client"} ·{" "}
                   {s.status.replaceAll("_", " ")}
@@ -346,7 +330,7 @@ export default function DeliveriesPage() {
           <button
             className="btn btn-primary"
             disabled={
-              saving ||
+              saving || loading ||
               !selected ||
               !deliveryReady.has(selected.status) ||
               isDelivered(selected.status)

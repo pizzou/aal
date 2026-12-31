@@ -11,7 +11,7 @@ command -v npm >/dev/null || { echo "npm is required" >&2; exit 1; }
 echo "==> Backend OWASP dependency scan"
 (
   cd "$ROOT/backend"
-  mvn -B -ntp org.owasp:dependency-check-maven:check \
+  mvn -B -ntp org.owasp:dependency-check-maven:13.1.0:check -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
     -DskipTests \
     -DfailBuildOnCVSS="${FAIL_BUILD_ON_CVSS:-9}" \
     -Dformats=HTML,JSON

@@ -194,6 +194,10 @@ payment2="$(json_post "$base/api/commercial/invoices/$invoice_id/payments" "$pay
 jq -e '.amountPaid == 100' <<<"$payment1" >/dev/null
 jq -e '.amountPaid == 100' <<<"$payment2" >/dev/null
 
+json_get "$base/api/shipments/$shipment_id" | jq -e --argjson paid "$payment2" '
+  .amountPaidByClient == $paid.amountPaid and .amountRemaining == $paid.balance and
+  (.amountRemaining != 0 or .paymentStatus == "Paid")' >/dev/null
+
 echo "[11/12] reconciliation + audit"
 reconciliation="$(json_get "$base/api/finance/reconciliation?currency=USD")"
 jq -e 'type == "object"' <<<"$reconciliation" >/dev/null

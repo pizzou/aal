@@ -22,6 +22,8 @@ public interface CommercialInvoiceRepository
             UUID tenantId);
 
     
+    List<CommercialInvoice> findAllByTenantIdAndShipmentIdIn(UUID tenantId, List<UUID> shipmentIds);
+
     Optional<CommercialInvoice> findByTenantIdAndInvoiceNo(
             UUID tenantId,
             String invoiceNo);

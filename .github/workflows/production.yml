@@ -38,6 +38,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Generate a temporary signing key for this test run
+        run: echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,13 +47,19 @@ jobs:
           cache: maven
       - name: Test migrations and package backend
         run: mvn -B clean verify
-      - name: Dependency scan
-        uses: dependency-check/Dependency-Check_Action@main
+      - name: Restore dependency vulnerability database
+        uses: actions/cache@v4
         with:
-          project: aal-backend
-          path: backend
-          format: HTML
-          args: --failOnCVSS 7
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: owasp-13-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: owasp-13-${{ runner.os }}-
+      - name: Dependency scan
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: >-
+          mvn -B -ntp org.owasp:dependency-check-maven:13.1.0:check
+          -DnvdApiKeyEnvironmentVariable=NVD_API_KEY
+          -DfailBuildOnCVSS=7 -Dformat=HTML
 
   frontend:
     runs-on: ubuntu-latest

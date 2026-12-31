@@ -134,9 +134,14 @@ public class ShipmentService {
         String normalizedMode = normalizeOptionalTransportMode(mode);
         String normalizedStatus = normalizeOptionalShipmentStatus(status);
 
-        return shipmentRepository
-                .search(tenantId, normalizedQuery, normalizedMode, normalizedStatus, pageable)
-                .map(ShipmentResponse::from);
+        var page = shipmentRepository.search(tenantId, normalizedQuery, normalizedMode, normalizedStatus, pageable);
+        if (page.isEmpty()) return page.map(ShipmentResponse::from);
+        var ids = page.getContent().stream().map(Shipment::getId).toList();
+        var invoices = new java.util.HashMap<UUID, com.logiplatform.model.CommercialInvoice>();
+        for (var invoice : commercialInvoices.findAllByTenantIdAndShipmentIdIn(tenantId, ids)) {
+            invoices.put(invoice.getShipmentId(), invoice);
+        }
+        return page.map(shipment -> ShipmentResponse.from(shipment, invoices.get(shipment.getId())));
     }
 
     private String normalizeOptionalTransportMode(String raw) {
@@ -159,7 +164,8 @@ public class ShipmentService {
     @Transactional(readOnly = true)
     public ShipmentResponse get(UUID shipmentId) {
         Shipment shipment = findOwned(shipmentId);
-        return ShipmentResponse.from(shipment);
+        return ShipmentResponse.from(shipment, commercialInvoices
+                .findByTenantIdAndShipmentId(TenantContext.getTenantId(), shipmentId).orElse(null));
     }
 
     @Transactional

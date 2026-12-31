@@ -1,5 +1,6 @@
 package com.logiplatform.dto;
 
+import com.logiplatform.model.CommercialInvoice;
 import com.logiplatform.model.Shipment;
 import com.logiplatform.model.ShipmentTrackingEvent;
 import com.logiplatform.service.TrackingReferenceCode;
@@ -129,6 +130,16 @@ public final class ShipmentDtos {
                 public static ShipmentResponse from(
                                 Shipment shipment) {
 
+                        return from(shipment, null);
+                }
+
+                // Shipment pricing is pre-tax. Collections, credits and open balances
+                // belong to the invoice. Never rewrite historical cash records on read.
+                public static ShipmentResponse from(Shipment shipment, CommercialInvoice invoice) {
+                        if (invoice != null && (!shipment.getId().equals(invoice.getShipmentId())
+                                        || !shipment.getTenantId().equals(invoice.getTenantId()))) {
+                                throw new IllegalArgumentException("Invoice does not belong to shipment");
+                        }
                         return new ShipmentResponse(
 
                                         shipment.getId(),
@@ -201,9 +212,9 @@ public final class ShipmentDtos {
 
                                         shipment.getClientRevenue(),
 
-                                        shipment.getAmountPaidByClient(),
+                                        invoice == null ? shipment.getAmountPaidByClient() : invoice.getAmountPaid(),
 
-                                        shipment.getAmountRemaining(),
+                                        invoice == null ? shipment.getAmountRemaining() : invoice.getBalance(),
 
                                         shipment.getOtherExpenses(),
 
@@ -213,9 +224,9 @@ public final class ShipmentDtos {
 
                                         shipment.getMarginPercent(),
 
-                                        shipment.getInvoiceNo(),
+                                        invoice == null ? shipment.getInvoiceNo() : invoice.getInvoiceNo(),
 
-                                        shipment.getPaymentStatus(),
+                                        invoice == null ? shipment.getPaymentStatus() : invoice.getStatus(),
 
                                         shipment.getOwnerName(),
 

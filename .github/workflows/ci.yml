@@ -50,6 +50,8 @@ jobs:
       SPRING_DATA_REDIS_PORT: 6379
     steps:
       - uses: actions/checkout@v4
+      - name: Generate a temporary signing key for this test run
+        run: echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -101,5 +103,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore dependency vulnerability database
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: owasp-13-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: owasp-13-${{ runner.os }}-
       - name: Run repository dependency scan
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: bash scripts/security/dependency-scan.sh

@@ -1149,6 +1149,8 @@ public class FinancialHardeningService {
         String jurisdiction = jurisdictionCode.trim().toUpperCase(Locale.ROOT);
         String code = taxCode.trim().toUpperCase(Locale.ROOT);
         String normalizedCurrency = currency.trim().toUpperCase(Locale.ROOT);
+        // PostgreSQL forbids row locks during a read-only preview. Issuance
+        // recalculates with the document ID and locks the rule for the snapshot.
         Map<String, Object> rule = one(
                 """
                         SELECT r.*,j.legal_name AS jurisdiction_legal_name,j.tax_registration_no AS jurisdiction_tax_registration_no,
@@ -1158,8 +1160,8 @@ public class FinancialHardeningService {
                          WHERE r.tenant_id=? AND r.active=true AND r.jurisdiction_code=? AND r.code=?
                            AND r.valid_from<=? AND (r.valid_until IS NULL OR r.valid_until>=?)
                            AND (r.applies_to='ALL' OR r.applies_to=?)
-                         ORDER BY r.valid_from DESC LIMIT 1 FOR SHARE OF r
-                        """,
+                         ORDER BY r.valid_from DESC LIMIT 1
+                        """ + (documentId == null ? "" : " FOR SHARE OF r"),
                 tenant(), jurisdiction, code, effective, effective,
                 blank(documentType) ? "INVOICE" : documentType.trim().toUpperCase(Locale.ROOT));
         String ruleCurrency = Objects.toString(rule.get("currency"), "");

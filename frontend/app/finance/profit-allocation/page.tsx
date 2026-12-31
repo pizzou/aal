@@ -1,5 +1,6 @@
 "use client";
 
+import ShipmentLookup, { includeShipment } from "@/components/ShipmentLookup";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -416,11 +417,16 @@ export default function ProfitAllocationPage() {
             flexWrap: "wrap",
           }}
         >
+          <ShipmentLookup disabled={busy} choose={(item) => {
+            setShipments(current => includeShipment(current, item));
+            setShipmentId(item.id);
+            setResult(null);
+          }} />
           <label style={{ flex: "1 1 460px" }}>
             Shipment
             <select
               value={shipmentId}
-              onChange={(e) => setShipmentId(e.target.value)}
+              onChange={(e) => { setShipmentId(e.target.value); setResult(null); }}
               required
               style={{ display: "block", width: "100%", marginTop: 6 }}
             >

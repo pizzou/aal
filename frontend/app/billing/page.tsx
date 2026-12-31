@@ -1,5 +1,6 @@
 "use client";
 
+import ShipmentLookup, { includeShipment } from "@/components/ShipmentLookup";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -240,18 +241,31 @@ function AuthenticatedBilling() {
   }, []);
 
   useEffect(() => {
-    if (
-      requestedShipmentId &&
-      shipments.some((item) => item.id === requestedShipmentId)
-    ) {
-      setInvoiceShipment(requestedShipmentId);
-    }
-  }, [requestedShipmentId, shipments]);
+    if (!requestedShipmentId || loading) return;
+    let active = true;
+    const apply = (shipment: Shipment) => {
+      if (!active) return;
+      setRequestedShipmentId("");
+      if (!["DELIVERED", "COMPLETED"].includes(shipment.status)) {
+        setError("Confirm delivery and proof of delivery before invoicing this shipment.");
+        return;
+      }
+      setShipments(current => includeShipment(current, shipment));
+      setInvoiceShipment(shipment.id);
+    };
+    const existing = shipments.find(item => item.id === requestedShipmentId);
+    if (existing) apply(existing);
+    else void shipmentsApi.get(requestedShipmentId).then(apply).catch(() => {
+      if (active) setError("The linked shipment could not be loaded. Check the reference and your access.");
+    });
+    return () => { active = false; };
+  }, [requestedShipmentId, loading]);
 
   useEffect(() => {
     if (!requestedInvoiceId) return;
     const invoice = invoices.find((item) => item.id === requestedInvoiceId);
     if (invoice && invoice.balance > 0) {
+      setRequestedInvoiceId("");
       setPaymentInvoice(invoice);
       window.requestAnimationFrame(() =>
         document
@@ -413,6 +427,9 @@ function AuthenticatedBilling() {
     selectedInvoiceShipment?.currency,
   ]);
 
+  const linkedInvoice = invoices.find(item =>
+    invoiceShipment && item.shipmentId === invoiceShipment && item.status?.toUpperCase() !== "DRAFT"
+  );
   const chosenTaxTreatment = taxTreatments.find(
     (item) => item.code === taxTreatment,
   );
@@ -423,6 +440,7 @@ function AuthenticatedBilling() {
     setTaxPreviewError("");
     if (
       !invoiceShipment ||
+      linkedInvoice ||
       readinessLoading ||
       !taxReadiness?.ready ||
       !chosenTaxTreatment
@@ -433,16 +451,20 @@ function AuthenticatedBilling() {
       };
     }
     if (chosenTaxTreatment.requiresEvidence && !taxEvidenceReference.trim()) {
+      setTaxPreviewLoading(false);
       setTaxPreviewError(
         "Enter the supporting customs, export, or exemption document reference for this treatment.",
       );
       return;
     }
     setTaxPreviewLoading(true);
-    apiFetch<TaxPreview>(
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void apiFetch<TaxPreview>(
       `/api/billing/shipments/${invoiceShipment}/invoice/rra-preview`,
       {
         method: "POST",
+        signal: controller.signal,
         body: JSON.stringify({
           taxTreatment,
           taxEvidenceReference: taxEvidenceReference.trim() || undefined,
@@ -463,11 +485,15 @@ function AuthenticatedBilling() {
       .finally(() => {
         if (!cancelled) setTaxPreviewLoading(false);
       });
+    }, 250);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
   }, [
     invoiceShipment,
+    linkedInvoice,
     readinessLoading,
     taxReadiness?.ready,
     taxTreatment,
@@ -514,7 +540,9 @@ function AuthenticatedBilling() {
       return;
     }
     if (
+      linkedInvoice ||
       !taxPreview ||
+      taxPreview.shipmentId !== invoiceShipment ||
       !chosenTaxTreatment ||
       taxPreview.treatmentCode !== taxTreatment ||
       (taxPreview.evidenceReference || "") !== taxEvidenceReference.trim()
@@ -605,7 +633,7 @@ function AuthenticatedBilling() {
         );
       }
 
-      await apiFetch<Invoice>(
+      const updatedInvoice = await apiFetch<Invoice>(
         `/api/billing/invoices/${paymentInvoice.id}/payments`,
         {
           method: "POST",
@@ -616,6 +644,7 @@ function AuthenticatedBilling() {
           },
           body: JSON.stringify({
             amount,
+            currency: paymentInvoice.currency,
             reference: paymentReference.trim(),
             paymentMethod,
             incomeSourceId: incomeSourceId || undefined,
@@ -624,6 +653,7 @@ function AuthenticatedBilling() {
       );
 
       pendingPaymentKey.current = null;
+      setCreatedInvoice(current => current?.id === updatedInvoice.id ? updatedInvoice : current);
       setPaymentInvoice(null);
       setPaymentAmount("");
       setPaymentReference("");
@@ -1000,6 +1030,10 @@ function AuthenticatedBilling() {
           </div>
 
           <div className="form-grid">
+            <ShipmentLookup disabled={saving || loading} deliveredOnly choose={(item) => {
+              setShipments(current => includeShipment(current, item));
+              setInvoiceShipment(item.id);
+            }} />
             <label className="field field-span-2">
               <span>Shipment</span>
 
@@ -1120,7 +1154,18 @@ function AuthenticatedBilling() {
             </div>
           )}
 
-          {invoiceShipment && selectedInvoiceShipment && (
+          {linkedInvoice && (
+            <div className="alert" role="status">
+              Invoice {linkedInvoice.invoiceNo} · {linkedInvoice.status} · Balance {money(linkedInvoice.balance, linkedInvoice.currency)}
+              <div className="actions">
+                <button type="button" className="btn" onClick={() => void viewInvoice(linkedInvoice)}>View invoice</button>
+                {linkedInvoice.balance > 0 && (
+                  <button type="button" className="btn" onClick={() => setRequestedInvoiceId(linkedInvoice.id)}>Record payment</button>
+                )}
+              </div>
+            </div>
+          )}
+          {invoiceShipment && selectedInvoiceShipment && !linkedInvoice && (
             <section
               className="card"
               aria-label="Server-calculated invoice tax preview"
@@ -1263,7 +1308,7 @@ function AuthenticatedBilling() {
             type="button"
             onClick={createInvoice}
             disabled={
-              saving ||
+              saving || !!linkedInvoice ||
               readinessLoading ||
               !taxReadiness?.ready ||
               !taxPreview ||

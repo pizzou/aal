@@ -1,5 +1,6 @@
 "use client";
 
+import ShipmentLookup, { includeShipment } from "@/components/ShipmentLookup";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, shipmentsApi, type Shipment } from "@/lib/api-client";
@@ -120,6 +121,10 @@ export default function SupplierBillsPage() {
         setMessage("Supplier bill saved as DRAFT. A second authorized staff member must approve before settlement.");
       }); }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 }}>
+          <ShipmentLookup disabled={busy} choose={(item) => {
+            setShipments(current => includeShipment(current, item));
+            setShipmentId(item.id);
+          }} />
           <label>Shipment<br/><select className="input" required value={shipmentId} onChange={e => setShipmentId(e.target.value)}>
             <option value="">Choose shipment</option>
             {shipments.map(s => <option key={s.id} value={s.id}>{s.referenceCode || s.id} — {s.clientName || "Customer"}</option>)}

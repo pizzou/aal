@@ -439,7 +439,7 @@ public class FinancialDocumentService {
                     y -= 15;
                 }
                 if (!blank(invoice.getTaxBasisReference())) {
-                    text(c, "RRA tax basis / evidence: " + truncate(invoice.getTaxBasisReference(), 78), 42, y, 8,
+                    text(c, "Supporting reference: " + truncate(invoice.getTaxBasisReference(), 78), 42, y, 8,
                             false);
                     y -= 14;
                 }

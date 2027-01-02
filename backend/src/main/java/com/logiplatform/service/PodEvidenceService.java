@@ -131,7 +131,7 @@ public class PodEvidenceService {
         return name.substring(0, Math.min(160, name.length()));
     }
 
-    private static String checksum(byte[] content) {
+    static String checksum(byte[] content) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)); }
         catch (Exception e) { throw new IllegalStateException("Unable to hash evidence", e); }
     }

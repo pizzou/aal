@@ -132,27 +132,27 @@ public class DocumentSecurityService {
      */
     public void requireCleanEvidence(byte[] content) {
         if (content == null || content.length == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Delivery evidence is empty");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Evidence is empty");
         }
         if (!enabled) {
             // This endpoint must never label unscanned bytes as CLEAN, even in
             // development. A configured scanner is a hard prerequisite.
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Verified delivery evidence requires an enabled malware scanner");
+                    "Verified evidence requires an enabled malware scanner");
         }
         try {
             ScanResult result = scanClamAv(new ByteArrayInputStream(content));
             if ("INFECTED".equals(result.status())) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "The delivery evidence was rejected by the malware scanner");
+                        "The evidence was rejected by the malware scanner");
             }
             if (!"CLEAN".equals(result.status())) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Delivery evidence scanner did not confirm a clean result");
+                        "Evidence scanner did not confirm a clean result");
             }
         } catch (IOException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "The delivery evidence scanner is unavailable", ex);
+                    "The evidence scanner is unavailable", ex);
         }
     }
 

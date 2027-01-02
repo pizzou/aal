@@ -1,5 +1,6 @@
 "use client";
 
+import InvoiceDocuments, { DocumentPicker } from "@/components/InvoiceDocuments";
 import ShipmentLookup, { includeShipment } from "@/components/ShipmentLookup";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
@@ -72,6 +73,7 @@ type Invoice = {
   nextFollowUp: string | null;
   owner: string | null;
   notes: string | null;
+  taxBasisReference?: string | null;
   daysOverdue: number;
   agingBucket: string;
   status: string;
@@ -150,6 +152,14 @@ function AuthenticatedBilling() {
   const [invoiceOwner, setInvoiceOwner] = useState("");
   const [taxTreatments, setTaxTreatments] = useState<TaxTreatment[]>([]);
   const [taxTreatment, setTaxTreatment] = useState("RRA-RW-VAT18");
+  const [documentInvoice, setDocumentInvoice] = useState<Invoice|null>(null);
+  const [invalidFile, setInvalidFile] = useState(false);
+  const [support, setSupport] = useState<File|null>(null);
+  useEffect(() => {
+    setInvalidFile(false);
+    setSupport(null);
+    setTaxEvidenceReference("");
+  }, [invoiceShipment]);
   const [taxEvidenceReference, setTaxEvidenceReference] = useState("");
   const [taxOptionsError, setTaxOptionsError] = useState("");
   const [taxPreview, setTaxPreview] = useState<TaxPreview | null>(null);
@@ -283,6 +293,7 @@ function AuthenticatedBilling() {
         !q ||
         [
           invoice.invoiceNo,
+          invoice.taxBasisReference,
           invoice.client,
           invoice.currency,
           invoice.status,
@@ -559,20 +570,23 @@ function AuthenticatedBilling() {
     // invoice. This avoids navigating to a blank about:blank tab before the
     // backend has even returned a result.
     try {
-      const created = await apiFetch<Invoice>(
-        `/api/billing/shipments/${invoiceShipment}/invoice`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            dueDate: invoiceDueDate,
-            owner: invoiceOwner.trim() || undefined,
-            taxJurisdictionCode: taxPreview.taxJurisdictionCode,
-            taxCode: taxPreview.taxCode,
-            taxTreatment,
-            taxEvidenceReference: taxEvidenceReference.trim() || undefined,
-          }),
-        },
-      );
+      const payload = JSON.stringify({
+        dueDate: invoiceDueDate,
+        owner: invoiceOwner.trim() || undefined,
+        taxJurisdictionCode: taxPreview.taxJurisdictionCode,
+        taxCode: taxPreview.taxCode,
+        taxTreatment,
+        taxEvidenceReference: taxEvidenceReference.trim() || undefined,
+      });
+      const path = `/api/billing/shipments/${invoiceShipment}/invoice`;
+      const body = new FormData();
+      if (support) {
+        body.append("invoice", new Blob([payload], {type:"application/json"}));
+        body.append("file", support);
+      }
+      const created = await apiFetch<Invoice>(support ? path + "/with-document" : path, {
+        method: "POST", body: support ? body : payload,
+      });
 
       if (!created?.id) {
         throw new Error(
@@ -746,6 +760,7 @@ function AuthenticatedBilling() {
 
   return (
     <main className="page">
+      {documentInvoice && <InvoiceDocuments invoice={documentInvoice} close={()=>setDocumentInvoice(null)}/>}
       <div className="page-head">
         <div>
           <div className="eyebrow">AAL / COMMERCIAL & FINANCE</div>
@@ -873,7 +888,7 @@ function AuthenticatedBilling() {
               · Total due{" "}
               {money(createdInvoice.invoiceAmount, createdInvoice.currency)} ·
               Due {createdInvoice.dueDate || "on receipt"}. The invoice is
-              saved; PDF actions do not affect invoice creation.
+              saved. Open Documents to review or add supporting files.
             </p>
             {createdInvoice.shipmentId && (
               <Link
@@ -898,6 +913,9 @@ function AuthenticatedBilling() {
               onClick={() => void downloadInvoice(createdInvoice)}
             >
               Download PDF
+            </button>
+            <button type="button" className="btn btn-small" onClick={() => setDocumentInvoice(createdInvoice)}>
+              Documents
             </button>
             {createdInvoice.balance > 0 && (
               <button
@@ -1038,7 +1056,7 @@ function AuthenticatedBilling() {
               <span>Shipment</span>
 
               <select
-                value={invoiceShipment}
+                value={invoiceShipment} disabled={saving}
                 onChange={(event) => setInvoiceShipment(event.target.value)}
               >
                 <option value="">Select shipment…</option>
@@ -1104,7 +1122,7 @@ function AuthenticatedBilling() {
                     setTaxTreatment(event.target.value);
                     setTaxEvidenceReference("");
                   }}
-                  disabled={!taxReadiness?.ready || taxTreatments.length === 0}
+                  disabled={saving || !taxReadiness?.ready || taxTreatments.length === 0}
                 >
                   {taxTreatments.length === 0 && (
                     <option value="">Loading approved treatments…</option>
@@ -1129,23 +1147,23 @@ function AuthenticatedBilling() {
                     "Only RRA-approved treatments are available."}
                 </small>
               </label>
-              {chosenTaxTreatment?.requiresEvidence && (
+              {!linkedInvoice && <>
                 <label className="field">
-                  <span>Supporting document / reference</span>
-                  <input
-                    value={taxEvidenceReference}
-                    onChange={(event) =>
-                      setTaxEvidenceReference(event.target.value)
-                    }
-                    maxLength={255}
-                    required
-                    placeholder="Export declaration, AWB, customs or exemption approval"
-                  />
-                  <small>
-                    Required to justify zero-rated or exempt VAT treatment.
-                  </small>
+                  <span>Supporting reference {chosenTaxTreatment?.requiresEvidence || support ? "(required)" : "(optional)"}</span>
+                  <input value={taxEvidenceReference} disabled={saving}
+                    onChange={event => setTaxEvidenceReference(event.target.value)}
+                    maxLength={78} required={!!chosenTaxTreatment?.requiresEvidence || !!support}
+                    placeholder={chosenTaxTreatment?.requiresEvidence ? "Customs declaration or exemption approval" : "PO, AWB or delivery note number"}/>
+                  <small>Printed on the customer invoice. {chosenTaxTreatment?.requiresEvidence
+                    ? "Enter the official reference supporting this VAT treatment."
+                    : "Use the document type and number, for example PO 4052."}</small>
                 </label>
-              )}
+                <div className="field-span-2 card-muted">
+                  <DocumentPicker key={invoiceShipment} file={support} disabled={saving} onChange={setSupport} onInvalid={setInvalidFile}/>
+                  {support && !taxEvidenceReference.trim() && <p role="status">Enter the reference above to attach this file.</p>}
+                  <small>After issue, open Documents in the invoice register to add more files or download evidence.</small>
+                </div>
+              </>}
             </div>
           )}
           {taxOptionsError && (
@@ -1308,7 +1326,7 @@ function AuthenticatedBilling() {
             type="button"
             onClick={createInvoice}
             disabled={
-              saving || !!linkedInvoice ||
+              saving || invalidFile || !!linkedInvoice || (!!support && !taxEvidenceReference.trim()) ||
               readinessLoading ||
               !taxReadiness?.ready ||
               !taxPreview ||
@@ -1459,7 +1477,7 @@ function AuthenticatedBilling() {
               className="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search invoice or client…"
+              placeholder="Search invoice, reference or client…"
             />
 
             <div className="filter-group">
@@ -1522,6 +1540,8 @@ function AuthenticatedBilling() {
                     <tr key={invoice.id}>
                       <td>
                         <strong>{invoice.invoiceNo}</strong>
+                        {invoice.taxBasisReference && <div style={{overflowWrap:"anywhere"}}>Ref · {invoice.taxBasisReference}</div>}
+                        <div><button type="button" className="btn btn-small" onClick={()=>setDocumentInvoice(invoice)}>Documents</button></div>
 
                         <div className="card-muted">{invoice.currency}</div>
                       </td>

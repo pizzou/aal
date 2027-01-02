@@ -69,7 +69,7 @@ public final class CommercialDtos {
                         BigDecimal taxAmount, String taxCode, String taxJurisdictionCode, boolean taxInclusive,
                         BigDecimal amountPaid, BigDecimal balance, LocalDate dueDate, LocalDate lastFollowUp,
                         LocalDate nextFollowUp, String owner, String notes, long daysOverdue, String agingBucket,
-                        String status) {
+                        String status, String taxBasisReference) {
                 public static InvoiceResponse from(com.logiplatform.model.CommercialInvoice x) {
                         return new InvoiceResponse(x.getId(), x.getInvoiceNo(), x.getIssueDate(), x.getClient(),
                                         x.getShipmentId(),
@@ -79,7 +79,7 @@ public final class CommercialDtos {
                                         x.getAmountPaid(), x.getBalance(),
                                         x.getDueDate(), x.getLastFollowUp(), x.getNextFollowUp(), x.getOwner(),
                                         x.getNotes(), x.getDaysOverdue(),
-                                        x.getAgingBucket(), x.getStatus());
+                                        x.getAgingBucket(), x.getStatus(), x.getTaxBasisReference());
                 }
         }
 
